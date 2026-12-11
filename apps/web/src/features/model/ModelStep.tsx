@@ -3,6 +3,8 @@ import { api, ApiError } from '../../api/client'
 import type { ConstructSpec, ModelSpec } from '../../api/types'
 import { Messages } from '../../components/Messages'
 import { t } from '../../i18n'
+import { ModelDiagram } from './diagram/ModelDiagram'
+import type { Layout } from './diagram/layout'
 import { specToSyntax } from './syntax'
 
 type Props = {
@@ -11,6 +13,8 @@ type Props = {
   spec: ModelSpec
   onChange: (s: ModelSpec) => void
   onValidity: (valid: boolean) => void
+  layout: Layout
+  onLayout: (l: Layout) => void
 }
 
 const EXAMPLE = `# outer model (reflektif)
@@ -19,8 +23,10 @@ Loyalitas =~ LY1 + LY2 + LY3
 # inner model
 Loyalitas ~ Kepuasan`
 
-export function ModelStep({ columns, datasetId, spec, onChange, onValidity }: Props) {
-  const [mode, setMode] = useState<'form' | 'syntax'>('form')
+type Mode = 'diagram' | 'form' | 'syntax'
+
+export function ModelStep({ columns, datasetId, spec, onChange, onValidity, layout, onLayout }: Props) {
+  const [mode, setMode] = useState<Mode>('diagram')
   const [text, setText] = useState('')
   const [syntaxErrors, setSyntaxErrors] = useState<string[]>([])
   const [problems, setProblems] = useState<string[]>([])
@@ -98,7 +104,7 @@ export function ModelStep({ columns, datasetId, spec, onChange, onValidity }: Pr
     }
   }
 
-  function switchTo(m: 'form' | 'syntax') {
+  function switchTo(m: Mode) {
     if (m === 'syntax') setText(spec.constructs.length ? specToSyntax(spec) : EXAMPLE)
     setSyntaxErrors([])
     setMode(m)
@@ -108,6 +114,9 @@ export function ModelStep({ columns, datasetId, spec, onChange, onValidity }: Pr
     <section className="card">
       <h2>2. {t('model.title')}</h2>
       <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={mode === 'diagram'} onClick={() => switchTo('diagram')}>
+          {t('model.tab.diagram')}
+        </button>
         <button role="tab" aria-selected={mode === 'form'} onClick={() => switchTo('form')}>
           {t('model.tab.form')}
         </button>
@@ -116,7 +125,15 @@ export function ModelStep({ columns, datasetId, spec, onChange, onValidity }: Pr
         </button>
       </div>
 
-      {mode === 'form' ? (
+      {mode === 'diagram' ? (
+        <ModelDiagram
+          spec={spec}
+          layout={layout}
+          onLayout={onLayout}
+          onChange={onChange}
+          columns={columns}
+        />
+      ) : mode === 'form' ? (
         <>
           <h3>{t('model.outer')}</h3>
           {spec.constructs.map((c, idx) => (

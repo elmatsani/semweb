@@ -3,7 +3,7 @@
 Aplikasi analisis **SEM-PLS berbasis web** untuk peneliti, dengan antarmuka berbahasa Indonesia.
 Sasaran awal: dipakai peneliti dan perekayasa BRIN, dipasang di infrastruktur dalam negeri.
 
-> Status: pengembangan Fase 1 (MVP). Lihat [Roadmap](#roadmap-fase-1).
+> Status: Fase 1 (MVP) selesai, Fase 2 sedang berjalan. Lihat [Roadmap](#roadmap-fase-1).
 
 ## Struktur repo
 
@@ -106,4 +106,12 @@ cd apps/web && npm install && npm run dev
 - [x] Paket Docker Compose (lokal/VPS, HTTPS opsional) dengan login sederhana satu kata sandi
 - [ ] Login SSO institusi dan penyimpanan PostgreSQL (ditunda)
 
-Editor visual (React Flow) dan antrean job (Celery) masuk Fase 2.
+## Roadmap Fase 2
+
+- [x] Editor model visual (React Flow): seret kolom ke kanvas untuk membuat konstruk, tarik
+      panah antar konstruk untuk membuat jalur, tata letak otomatis; diagram hasil dengan
+      loading, path coefficient, nilai p, dan R²
+- [ ] Laporan DOCX/PDF berbahasa Indonesia
+- [ ] Model formatif (mode B), f² dan VIF
+- [ ] Penyimpanan proyek (PostgreSQL)
+- [ ] Antrean job bootstrapping (Celery + Redis)

@@ -1,21 +1,50 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { api } from '../../api/client'
 import type { Analysis } from '../../api/types'
 import { fmt, fmtP } from '../../components/format'
 import { MatrixTable } from '../../components/MatrixTable'
 import { Messages } from '../../components/Messages'
 import { t } from '../../i18n'
+import { ModelDiagram, type DiagramValues } from '../model/diagram/ModelDiagram'
+import { pathKey, type Layout } from '../model/diagram/layout'
+import type { ModelSpec } from '../../api/types'
 
-type Tab = 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'inner' | 'boot'
+type Tab = 'diagram' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'inner' | 'boot'
 
 const cls = (bad: boolean) => (bad ? 'bad' : undefined)
 
-export function ResultsView({ analysis }: { analysis: Analysis }) {
-  const [tab, setTab] = useState<Tab>('outer')
+type Props = { analysis: Analysis; layout: Layout; onLayout: (l: Layout) => void }
+
+export function ResultsView({ analysis, layout, onLayout }: Props) {
+  const [tab, setTab] = useState<Tab>('diagram')
   const r = analysis.result
   const b = analysis.bootstrap
-  const tabs: Tab[] = ['outer', 'reliability', 'htmt', 'fl', 'cross', 'inner', ...(b ? (['boot'] as Tab[]) : [])]
+  const tabs: Tab[] = ['diagram', 'outer', 'reliability', 'htmt', 'fl', 'cross', 'inner', ...(b ? (['boot'] as Tab[]) : [])]
   const fl = r.fornell_larcker
+
+  // Model dan angka untuk diagram hasil, disusun dari hasil analisis itu sendiri.
+  const [spec, values] = useMemo((): [ModelSpec, DiagramValues] => {
+    const spec: ModelSpec = {
+      constructs: r.constructs.map((name) => ({
+        name,
+        mode: 'reflective',
+        indicators: r.outer.filter((o) => o.construct === name).map((o) => o.indicator),
+      })),
+      paths: r.paths.map((p) => ({ from: p.from, to: p.to })),
+    }
+    const pv = new Map(b?.paths.map((p) => [pathKey(p.from, p.to), p.p]) ?? [])
+    const values: DiagramValues = {
+      r2: Object.fromEntries(r.r_squared.map((x) => [x.construct, x.r2])),
+      loadings: Object.fromEntries(r.outer.map((o) => [o.indicator, o.loading])),
+      paths: Object.fromEntries(
+        r.paths.map((p) => {
+          const k = pathKey(p.from, p.to)
+          return [k, { coef: p.coefficient, p: pv.get(k) }]
+        }),
+      ),
+    }
+    return [spec, values]
+  }, [r, b])
 
   return (
     <section className="card">
@@ -38,6 +67,13 @@ export function ResultsView({ analysis }: { analysis: Analysis }) {
           </button>
         ))}
       </div>
+
+      {tab === 'diagram' && (
+        <>
+          <p className="hint">{b ? t('res.diagram.hintBoot') : t('res.diagram.hint')}</p>
+          <ModelDiagram spec={spec} layout={layout} onLayout={onLayout} values={values} height={480} />
+        </>
+      )}
 
       {tab === 'outer' && (
         <>

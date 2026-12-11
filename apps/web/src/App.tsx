@@ -4,6 +4,7 @@ import type { Analysis, Dataset, ModelSpec } from './api/types'
 import { AnalysisStep } from './features/analysis/AnalysisStep'
 import { DataStep } from './features/data/DataStep'
 import { ModelStep } from './features/model/ModelStep'
+import type { Layout } from './features/model/diagram/layout'
 import { emptySpec } from './features/model/syntax'
 import { LoginView } from './features/auth/LoginView'
 import { ResultsView } from './features/results/ResultsView'
@@ -17,6 +18,7 @@ export default function App() {
   const [dataset, setDataset] = useState<Dataset | null>(null)
   const [spec, setSpec] = useState<ModelSpec>(emptySpec)
   const [valid, setValid] = useState(false)
+  const [layout, setLayout] = useState<Layout>({})
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [auth, setAuth] = useState<AuthStatus | null>(null)
 
@@ -76,6 +78,8 @@ export default function App() {
           setValid(false)
         }}
         onValidity={onValidity}
+        layout={layout}
+        onLayout={setLayout}
       />
       <AnalysisStep
         datasetId={dataset?.id ?? null}
@@ -83,7 +87,7 @@ export default function App() {
         ready={Boolean(dataset) && valid}
         onResult={setAnalysis}
       />
-      {analysis && <ResultsView analysis={analysis} />}
+      {analysis && <ResultsView analysis={analysis} layout={layout} onLayout={setLayout} />}
       <footer>
         {t('footer.note')}
         {health && ` · ${t('status.engine', { version: health.engine_version })}`}
