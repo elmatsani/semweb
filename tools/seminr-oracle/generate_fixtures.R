@@ -1,0 +1,129 @@
+# Membuat golden fixture dari paket R seminr untuk menguji semweb_engine.
+#
+# seminr hanya dipakai sebagai acuan kebenaran (oracle) di pengujian,
+# tidak pernah dipakai di produksi.
+#
+# Pemakaian (dari akar repo):
+#   Rscript tools/seminr-oracle/generate_fixtures.R packages/engine/tests/fixtures
+#
+# Kebutuhan: R >= 4.1, paket seminr dan jsonlite.
+
+suppressMessages({
+  library(seminr)
+  library(jsonlite)
+})
+
+args <- commandArgs(trailingOnly = TRUE)
+out_dir <- if (length(args) >= 1) args[1] else "packages/engine/tests/fixtures"
+dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
+
+mat_to_list <- function(m) {
+  # matriks bernama -> list(rows, cols, values) agar mudah dibaca dari Python
+  list(rows = rownames(m), cols = colnames(m), values = unname(as.matrix(m)))
+}
+
+make_fixture <- function(name, data, mm, sm, syntax, missing_value = NA, nboot = 0) {
+  model <- suppressMessages(suppressWarnings(
+    estimate_pls(data = data, measurement_model = mm, structural_model = sm,
+                 missing_value = missing_value)
+  ))
+  s <- suppressMessages(suppressWarnings(summary(model)))
+
+  constructs <- model$constructs
+  rel <- s$reliability
+  htmt <- unclass(s$validity$htmt)
+  fl <- unclass(s$validity$fl_criteria)
+
+  result <- list(
+    name = name,
+    seminr_version = as.character(packageVersion("seminr")),
+    syntax = syntax,
+    missing_value = missing_value,
+    iterations = model$iterations,
+    outer_weights = mat_to_list(model$outer_weights),
+    outer_loadings = mat_to_list(model$outer_loadings),
+    path_coef = mat_to_list(model$path_coef),
+    r_squared = mat_to_list(model$rSquared),
+    reliability = mat_to_list(unclass(rel)[, c("alpha", "rhoC", "AVE", "rhoA"), drop = FALSE]),
+    htmt = mat_to_list(htmt),
+    fornell_larcker = mat_to_list(fl),
+    construct_scores_head = mat_to_list(head(model$construct_scores, 5))
+  )
+
+  write.csv(data[, unique(c(model$mmVariables))], file.path(out_dir, paste0(name, ".csv")),
+            row.names = FALSE)
+  write_json(result, file.path(out_dir, paste0(name, ".json")),
+             digits = NA, auto_unbox = TRUE, pretty = TRUE, na = "null")
+  cat("Fixture ditulis:", name, "\n")
+}
+
+# 1. Corporate Reputation (Hair et al., PLS-SEM primer), model sederhana,
+#    dengan nilai hilang berkode -99 (menguji mean replacement).
+corp_mm <- constructs(
+  composite("COMP", multi_items("comp_", 1:3)),
+  composite("LIKE", multi_items("like_", 1:3)),
+  composite("CUSA", single_item("cusa")),
+  composite("CUSL", multi_items("cusl_", 1:3))
+)
+corp_sm <- relationships(
+  paths(from = c("COMP", "LIKE"), to = c("CUSA", "CUSL")),
+  paths(from = "CUSA", to = "CUSL")
+)
+corp_syntax <- paste(
+  "COMP =~ comp_1 + comp_2 + comp_3",
+  "LIKE =~ like_1 + like_2 + like_3",
+  "CUSA =~ cusa",
+  "CUSL =~ cusl_1 + cusl_2 + cusl_3",
+  "CUSA ~ COMP + LIKE",
+  "CUSL ~ COMP + LIKE + CUSA",
+  sep = "\n"
+)
+make_fixture("corp_rep_simple", corp_rep_data, corp_mm, corp_sm, corp_syntax,
+             missing_value = -99)
+
+# 2. Model ECSI (data mobi), 7 konstruk reflektif.
+mobi_mm <- constructs(
+  composite("Image",        multi_items("IMAG", 1:5)),
+  composite("Expectation",  multi_items("CUEX", 1:3)),
+  composite("Quality",      multi_items("PERQ", 1:7)),
+  composite("Value",        multi_items("PERV", 1:2)),
+  composite("Satisfaction", multi_items("CUSA", 1:3)),
+  composite("Complaints",   single_item("CUSCO")),
+  composite("Loyalty",      multi_items("CUSL", 1:3))
+)
+mobi_sm <- relationships(
+  paths(from = "Image",        to = c("Expectation", "Satisfaction", "Loyalty")),
+  paths(from = "Expectation",  to = c("Quality", "Value", "Satisfaction")),
+  paths(from = "Quality",      to = c("Value", "Satisfaction")),
+  paths(from = "Value",        to = c("Satisfaction")),
+  paths(from = "Satisfaction", to = c("Complaints", "Loyalty")),
+  paths(from = "Complaints",   to = "Loyalty")
+)
+mobi_syntax <- paste(
+  "Image =~ IMAG1 + IMAG2 + IMAG3 + IMAG4 + IMAG5",
+  "Expectation =~ CUEX1 + CUEX2 + CUEX3",
+  "Quality =~ PERQ1 + PERQ2 + PERQ3 + PERQ4 + PERQ5 + PERQ6 + PERQ7",
+  "Value =~ PERV1 + PERV2",
+  "Satisfaction =~ CUSA1 + CUSA2 + CUSA3",
+  "Complaints =~ CUSCO",
+  "Loyalty =~ CUSL1 + CUSL2 + CUSL3",
+  "Expectation ~ Image",
+  "Quality ~ Expectation",
+  "Value ~ Expectation + Quality",
+  "Satisfaction ~ Image + Expectation + Quality + Value",
+  "Complaints ~ Satisfaction",
+  "Loyalty ~ Image + Satisfaction + Complaints",
+  sep = "\n"
+)
+make_fixture("mobi_ecsi", mobi, mobi_mm, mobi_sm, mobi_syntax)
+
+# 3. Bootstrap acuan (untuk uji statistik, bukan identik): ringkasan path mobi.
+set.seed(123)
+boot <- suppressMessages(suppressWarnings(
+  bootstrap_model(estimate_pls(mobi, mobi_mm, mobi_sm), nboot = 1000, cores = 1, seed = 123)
+))
+bs <- summary(boot)$bootstrapped_paths
+write_json(list(nboot = 1000, paths = mat_to_list(unclass(bs))),
+           file.path(out_dir, "mobi_ecsi_bootstrap.json"),
+           digits = NA, auto_unbox = TRUE, pretty = TRUE)
+cat("Fixture ditulis: mobi_ecsi_bootstrap\n")

@@ -1,0 +1,46 @@
+"""semweb_engine: mesin PLS-SEM untuk SEMWEB.
+
+Paket Python murni (NumPy/pandas/SciPy) tanpa ketergantungan web, sehingga bisa
+diuji terpisah, dipakai API/worker, dan kelak dijalankan di browser lewat Pyodide.
+
+Contoh::
+
+    import pandas as pd
+    from semweb_engine import parse_syntax, estimate, bootstrap
+
+    spec = parse_syntax('''
+        Kepuasan  =~ KP1 + KP2 + KP3
+        Loyalitas =~ LY1 + LY2 + LY3
+        Loyalitas ~ Kepuasan
+    ''')
+    hasil = estimate(pd.read_csv("data.csv"), spec)
+    hasil.outer_loadings, hasil.reliability, hasil.htmt, hasil.r_squared
+"""
+
+from .bootstrap import BootstrapResult, bootstrap
+from .data import PreparedData, describe, prepare_data
+from .errors import DataError, EstimationError, ModelError, SemwebError, SyntaxModelError
+from .estimate import PLSResult, PLSSettings, estimate
+from .model import Construct, ModelSpec, Path, parse_syntax
+
+__version__ = "0.1.0"
+
+__all__ = [
+    "BootstrapResult",
+    "Construct",
+    "DataError",
+    "EstimationError",
+    "ModelError",
+    "ModelSpec",
+    "PLSResult",
+    "PLSSettings",
+    "Path",
+    "PreparedData",
+    "SemwebError",
+    "SyntaxModelError",
+    "bootstrap",
+    "describe",
+    "estimate",
+    "parse_syntax",
+    "prepare_data",
+]

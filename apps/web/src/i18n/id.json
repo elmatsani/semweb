@@ -1,0 +1,13 @@
+{
+  "app.title": "SEMWEB",
+  "app.tagline": "Analisis SEM-PLS berbasis web untuk peneliti",
+  "status.checking": "Memeriksa koneksi ke server…",
+  "status.ok": "Server siap (mesin PLS versi {version}).",
+  "status.error": "Server belum bisa dihubungi. Pastikan API berjalan.",
+  "steps.title": "Alur kerja",
+  "steps.data": "Unggah data CSV",
+  "steps.model": "Tulis model (outer dan inner model)",
+  "steps.run": "Jalankan PLS dan bootstrapping",
+  "steps.export": "Ekspor tabel hasil ke XLSX",
+  "footer.note": "Versi pengembangan. Fitur akan ditambahkan bertahap."
+}
