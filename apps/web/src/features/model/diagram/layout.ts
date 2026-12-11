@@ -102,7 +102,7 @@ export function indicatorSide(spec: ModelSpec, name: string, layout: Layout = {}
   const vec: Record<Side, [number, number]> = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] }
   const score = (s: Side) => Math.max(-1, ...dirs.map((d) => d.x * vec[s][0] + d.y * vec[s][1]))
   const order: Side[] = [preferred, ...(['left', 'right', 'top', 'bottom'] as Side[]).filter((s) => s !== preferred)]
-  let best = preferred
+  let best: Side = preferred
   for (const s of order) if (score(s) < score(best) - 0.05) best = s
   return best
 }
