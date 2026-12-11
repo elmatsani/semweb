@@ -91,7 +91,7 @@ cd apps/web && npm install && npm run dev
 
 - [x] Kerangka monorepo, CI
 - [x] Mesin PLS reflektif + golden test terhadap seminr
-- [ ] API: unggah CSV, validasi model, estimasi PLS, bootstrapping, ekspor XLSX
+- [x] API: unggah CSV, validasi model, estimasi PLS, bootstrapping, ekspor XLSX
 - [ ] Antarmuka: unggah data, form dan sintaks model, tabel hasil, ekspor
 - [ ] Login SSO, penyimpanan PostgreSQL, paket Docker Compose untuk server BRIN
 

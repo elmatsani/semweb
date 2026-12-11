@@ -11,12 +11,18 @@ import semweb_engine
 from fastapi import FastAPI
 
 from . import __version__ as api_version
+from . import errors
+from .routers import analyses, datasets, models
 
 app = FastAPI(
     title="SEMWEB API",
     description="API analisis SEM-PLS untuk SEMWEB.",
     version=api_version,
 )
+errors.install(app)
+app.include_router(datasets.router)
+app.include_router(models.router)
+app.include_router(analyses.router)
 
 
 @app.get("/api/health", tags=["sistem"])
