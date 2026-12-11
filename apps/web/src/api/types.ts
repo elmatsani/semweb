@@ -1,0 +1,80 @@
+// Tipe respons API (lihat apps/api/app/serialize.py).
+
+export type Matrix = { rows: string[]; cols: string[]; values: (number | null)[][] }
+
+export type ColumnProfile = {
+  name: string
+  type: 'numerik' | 'teks'
+  missing: number
+  unique: number
+  valid_name: boolean
+  possible_identity: boolean
+}
+
+export type Dataset = {
+  id: string
+  filename: string
+  n_rows: number
+  columns: string[]
+  profile: ColumnProfile[]
+  preview: { columns: string[]; rows: (string | number | null)[][] }
+  warnings?: string[]
+}
+
+export type ConstructSpec = { name: string; mode: 'reflective' | 'formative'; indicators: string[] }
+export type PathSpec = { from: string; to: string }
+export type ModelSpec = { constructs: ConstructSpec[]; paths: PathSpec[] }
+
+export type AnalysisSettings = {
+  weighting: 'path' | 'factor' | 'centroid'
+  missing: 'mean' | 'casewise'
+  missing_value: number | null
+}
+
+export type PLSResult = {
+  n: number
+  n_original: number
+  missing_counts: Record<string, number>
+  iterations: number
+  converged: boolean
+  warnings: string[]
+  constructs: string[]
+  outer: { construct: string; indicator: string; loading: number; weight: number }[]
+  reliability: { construct: string; alpha: number; rho_c: number; rho_a: number; ave: number }[]
+  htmt: Matrix
+  fornell_larcker: Matrix
+  cross_loadings: Matrix
+  construct_correlations: Matrix
+  paths: { from: string; to: string; coefficient: number }[]
+  r_squared: { construct: string; r2: number; r2_adj: number }[]
+}
+
+export type BootRow = {
+  original: number
+  mean: number
+  sd: number
+  t: number | null
+  p: number | null
+  ci_lower: number
+  ci_upper: number
+}
+
+export type BootstrapResult = {
+  n_requested: number
+  n_valid: number
+  seed: number
+  ci: number
+  warnings: string[]
+  paths: (BootRow & { from: string; to: string })[]
+  loadings: (BootRow & { construct: string; indicator: string })[]
+}
+
+export type Analysis = {
+  id: string
+  type: 'pls' | 'bootstrap'
+  dataset_id: string
+  result: PLSResult
+  bootstrap: BootstrapResult | null
+}
+
+export type Validation = { valid: boolean; problems: string[]; spec: ModelSpec | null }
