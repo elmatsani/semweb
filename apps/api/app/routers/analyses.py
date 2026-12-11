@@ -10,6 +10,7 @@ from semweb_engine import bootstrap, estimate, prepare_data
 from ..config import settings
 from ..errors import ApiError
 from ..exporters.xlsx import build_workbook
+from ..report import build_report, write_docx, write_pdf
 from ..schemas import BootstrapRequest, PLSRequest
 from ..serialize import bootstrap_result, pls_result
 from ..storage import analyses, datasets
@@ -111,4 +112,30 @@ def export_xlsx(analysis_id: str) -> Response:
         content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="semweb-{analysis_id[:8]}.xlsx"'},
+    )
+
+
+@router.get("/{analysis_id}/report.docx")
+def export_docx(analysis_id: str) -> Response:
+    """Unduh laporan Word berbahasa Indonesia (bisa disunting)."""
+    content = write_docx(build_report(analyses.get(analysis_id)))
+    return Response(
+        content,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={
+            "Content-Disposition": f'attachment; filename="laporan-semweb-{analysis_id[:8]}.docx"'
+        },
+    )
+
+
+@router.get("/{analysis_id}/report.pdf")
+def export_pdf(analysis_id: str) -> Response:
+    """Unduh laporan PDF berbahasa Indonesia."""
+    content = write_pdf(build_report(analyses.get(analysis_id)))
+    return Response(
+        content,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="laporan-semweb-{analysis_id[:8]}.pdf"'
+        },
     )

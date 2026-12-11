@@ -89,4 +89,7 @@ export const api = {
   exportUrl(analysisId: string): string {
     return `/api/analyses/${analysisId}/export.xlsx`
   },
+  reportUrl(analysisId: string, format: 'docx' | 'pdf'): string {
+    return `/api/analyses/${analysisId}/report.${format}`
+  },
 }

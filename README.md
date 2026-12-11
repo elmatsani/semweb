@@ -111,7 +111,8 @@ cd apps/web && npm install && npm run dev
 - [x] Editor model visual (React Flow): seret kolom ke kanvas untuk membuat konstruk, tarik
       panah antar konstruk untuk membuat jalur, tata letak otomatis; diagram hasil dengan
       loading, path coefficient, nilai p, dan R²
-- [ ] Laporan DOCX/PDF berbahasa Indonesia
+- [x] Laporan DOCX/PDF berbahasa Indonesia dengan interpretasi otomatis (loading, reliabilitas,
+      AVE, HTMT, Fornell-Larcker, jalur dan uji hipotesis, R²) mengikuti ambang Hair et al.
 - [ ] Model formatif (mode B), f² dan VIF
 - [ ] Penyimpanan proyek (PostgreSQL)
 - [ ] Antrean job bootstrapping (Celery + Redis)
