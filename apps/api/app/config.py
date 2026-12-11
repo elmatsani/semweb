@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import os
+import secrets
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
 
 def _int(name: str, default: int) -> int:
-    return int(os.environ.get(name, default))
+    value = os.environ.get(name, "").strip()
+    return int(value) if value else default
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,19 @@ class Settings:
     bootstrap_workers: int = field(
         default_factory=lambda: _int("SEMWEB_BOOTSTRAP_WORKERS", os.cpu_count() or 1)
     )
+    # Login sederhana: kosong = tanpa login (hanya untuk komputer pribadi/jaringan tertutup).
+    password: str = field(default_factory=lambda: os.environ.get("SEMWEB_PASSWORD", ""))
+    secret_key: str = field(
+        default_factory=lambda: os.environ.get("SEMWEB_SECRET_KEY", "") or secrets.token_hex(32)
+    )
+    session_hours: int = field(default_factory=lambda: _int("SEMWEB_SESSION_HOURS", 12))
+    cookie_secure: bool = field(
+        default_factory=lambda: (
+            os.environ.get("SEMWEB_COOKIE_SECURE", "0").lower() in ("1", "true", "ya", "yes")
+        )
+    )
+    # Dataset yang tidak diakses lebih lama dari ini dihapus otomatis (0 = tidak pernah).
+    retention_days: int = field(default_factory=lambda: _int("SEMWEB_RETENTION_DAYS", 30))
     max_analyses_in_memory: int = field(default_factory=lambda: _int("SEMWEB_MAX_ANALYSES", 200))
 
 

@@ -10,6 +10,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Dikirim saat sesi login habis, agar aplikasi menampilkan halaman masuk. */
+export const SESSION_EXPIRED = 'semweb:session-expired'
+
+export type AuthStatus = { required: boolean; authenticated: boolean }
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
@@ -19,6 +24,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (res.status === 204) return undefined as T
   const body = await res.json().catch(() => null)
+  if (res.status === 401 && body?.error?.code === 'perlu_login') {
+    window.dispatchEvent(new Event(SESSION_EXPIRED))
+  }
   if (!res.ok) {
     const messages: string[] =
       body?.error?.messages ??
@@ -37,6 +45,15 @@ const json = (body: unknown): RequestInit => ({
 })
 
 export const api = {
+  authStatus(): Promise<AuthStatus> {
+    return request('/api/auth/status')
+  },
+  login(password: string): Promise<AuthStatus> {
+    return request('/api/auth/login', json({ password }))
+  },
+  logout(): Promise<AuthStatus> {
+    return request('/api/auth/logout', { method: 'POST' })
+  },
   uploadDataset(file: File): Promise<Dataset> {
     const form = new FormData()
     form.append('file', file)

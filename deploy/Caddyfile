@@ -1,0 +1,4 @@
+{$SEMWEB_DOMAIN} {
+	encode gzip
+	reverse_proxy web:80
+}

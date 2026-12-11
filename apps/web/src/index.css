@@ -294,3 +294,17 @@ summary {
   cursor: pointer;
   color: var(--accent);
 }
+
+.login {
+  max-width: 420px;
+}
+
+header {
+  position: relative;
+}
+
+.logout {
+  position: absolute;
+  top: 0.25rem;
+  right: 0;
+}

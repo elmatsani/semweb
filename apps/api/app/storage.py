@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import threading
+import time
 import uuid
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -62,6 +64,7 @@ class DatasetStore:
         p = self._dir(dataset_id) / "meta.json"
         if not p.exists():
             raise not_found("Dataset")
+        p.touch()  # catat waktu akses terakhir untuk penghapusan otomatis
         return DatasetMeta(**json.loads(p.read_text(encoding="utf-8")))
 
     def load(self, dataset_id: str) -> pd.DataFrame:
@@ -74,9 +77,22 @@ class DatasetStore:
         d = self._dir(dataset_id)
         if not d.exists():
             raise not_found("Dataset")
-        for f in d.iterdir():
-            f.unlink()
-        d.rmdir()
+        shutil.rmtree(d)
+
+    def purge_older_than(self, days: int, now: float | None = None) -> int:
+        """Hapus dataset yang tidak diakses lebih dari ``days`` hari. Kembalikan jumlahnya."""
+        if days <= 0 or not self.root.exists():
+            return 0
+        cutoff = (now or time.time()) - days * 86400
+        removed = 0
+        for d in self.root.iterdir():
+            meta = d / "meta.json"
+            if d.is_dir() and _ID_RE.match(d.name):
+                last = meta.stat().st_mtime if meta.exists() else d.stat().st_mtime
+                if last < cutoff:
+                    shutil.rmtree(d, ignore_errors=True)
+                    removed += 1
+        return removed
 
 
 class AnalysisStore:

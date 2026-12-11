@@ -7,19 +7,33 @@ Jalankan saat pengembangan (dari apps/api)::
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 import semweb_engine
 from fastapi import FastAPI
 
 from . import __version__ as api_version
-from . import errors
+from . import auth, errors
+from .config import settings
 from .routers import analyses, datasets, models
+from .storage import datasets as datasets_store
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    datasets_store.purge_older_than(settings.retention_days)
+    yield
+
 
 app = FastAPI(
+    lifespan=lifespan,
     title="SEMWEB API",
     description="API analisis SEM-PLS untuk SEMWEB.",
     version=api_version,
 )
 errors.install(app)
+app.middleware("http")(auth.middleware)
+app.include_router(auth.router)
 app.include_router(datasets.router)
 app.include_router(models.router)
 app.include_router(analyses.router)

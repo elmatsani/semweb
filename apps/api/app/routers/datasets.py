@@ -34,6 +34,7 @@ async def upload_dataset(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
             413, "file_terlalu_besar", f"Ukuran file melebihi {settings.max_upload_mb} MB."
         )
     frame = read_csv_bytes(raw, settings.max_rows, settings.max_columns)
+    datasets.purge_older_than(settings.retention_days)
     meta = datasets.save(frame, name)
     profile = profile_columns(frame)
     identity = [c["name"] for c in profile if c["possible_identity"]]
