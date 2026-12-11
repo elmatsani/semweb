@@ -25,6 +25,7 @@ import {
   prefixOf,
   uniqueName,
   type Layout,
+  type Side,
   type XY,
 } from './layout'
 import {
@@ -56,6 +57,7 @@ type Props = {
   height?: number
 }
 
+const SIDES: (Side | undefined)[] = [undefined, 'top', 'bottom', 'left', 'right']
 const DRAG_TYPE = 'application/x-semweb-columns'
 const ARROW = { type: MarkerType.ArrowClosed, width: 16, height: 16, color: '#475569' }
 
@@ -74,6 +76,7 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
   const [measured, setMeasured] = useState<Record<string, { width: number; height: number }>>({})
   const [selected, setSelected] = useState<string | null>(null)
   const [dropOn, setDropOn] = useState<string | null>(null)
+  const [menu, setMenu] = useState<{ name: string; x: number; y: number } | null>(null)
 
   const full = useMemo(() => completeLayout(spec, layout), [spec, layout])
   useEffect(() => {
@@ -272,7 +275,8 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
     const dims: Record<string, { width: number; height: number }> = {}
     for (const ch of changes) {
       if (ch.type === 'position' && ch.position && ch.id.startsWith('c:')) {
-        l = { ...l, [ch.id.slice(2)]: ch.position }
+        const name = ch.id.slice(2)
+        l = { ...l, [name]: { ...l[name], ...ch.position } }
       } else if (ch.type === 'dimensions' && ch.dimensions) {
         dims[ch.id] = ch.dimensions
       } else if (ch.type === 'select') {
@@ -353,8 +357,19 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
     e.dataTransfer.effectAllowed = 'copy'
   }
 
+  function setSide(name: string, side: Side | undefined) {
+    const cur = full[name]
+    if (!cur) return
+    const next = { x: cur.x, y: cur.y, ...(side ? { side } : {}) }
+    onLayout({ ...full, [name]: next })
+    setMenu(null)
+  }
+
   function tidy() {
-    onLayout(autoLayout(spec))
+    const l = autoLayout(spec)
+    // Pilihan sisi indikator dari pengguna tetap dipertahankan.
+    for (const [k, v] of Object.entries(full)) if (v.side && l[k]) l[k] = { ...l[k], side: v.side }
+    onLayout(l)
     setTimeout(() => void flow.fitView({ padding: 0.15, maxZoom: 1, duration: 200 }), 50)
   }
 
@@ -376,7 +391,22 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onDelete={onDelete}
-        onPaneClick={() => setSelected(null)}
+        onPaneClick={() => {
+          setSelected(null)
+          setMenu(null)
+        }}
+        onNodeContextMenu={
+          readOnly
+            ? undefined
+            : (e, node) => {
+                if (!node.id.startsWith('c:')) return
+                e.preventDefault()
+                const box = wrapper.current?.getBoundingClientRect()
+                setSelected(node.id)
+                setMenu({ name: node.id.slice(2), x: e.clientX - (box?.left ?? 0), y: e.clientY - (box?.top ?? 0) })
+              }
+        }
+        onMoveStart={() => setMenu(null)}
         nodesDraggable={!readOnly}
         nodesConnectable={!readOnly}
         elementsSelectable={!readOnly}
@@ -391,6 +421,21 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
         <Controls showInteractive={false} />
       </ReactFlow>
       {!spec.constructs.length && <div className="diagram-empty">{t('diagram.empty')}</div>}
+      {menu && (
+        <div className="diagram-menu" style={{ left: menu.x, top: menu.y }} role="menu">
+          <div className="diagram-menu-title">{t('diagram.side')}</div>
+          {SIDES.map((side) => (
+            <button
+              key={side ?? 'auto'}
+              role="menuitemradio"
+              aria-checked={full[menu.name]?.side === side}
+              onClick={() => setSide(menu.name, side)}
+            >
+              {t(`diagram.side.${side ?? 'auto'}`)}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 
@@ -448,6 +493,8 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
               name={selConstruct.name}
               indicators={selConstruct.indicators}
               taken={names}
+              side={full[selConstruct.name]?.side}
+              onSide={(sd) => setSide(selConstruct.name, sd)}
               onRename={(n) => rename(selConstruct.name, n)}
               onRemoveIndicator={removeIndicator}
               onDelete={() => removeConstruct(selConstruct.name)}
@@ -488,6 +535,8 @@ function ConstructPanel(p: {
   name: string
   indicators: string[]
   taken: string[]
+  side: Side | undefined
+  onSide: (s: Side | undefined) => void
   onRename: (n: string) => void
   onRemoveIndicator: (i: string) => void
   onDelete: () => void
@@ -514,6 +563,19 @@ function ConstructPanel(p: {
         <button className="link" onClick={p.onDelete}>
           {t('diagram.deleteConstruct')}
         </button>
+      </div>
+      <div className="row side-picker">
+        <span className="hint small">{t('diagram.side')}:</span>
+        {SIDES.map((sd) => (
+          <button
+            key={sd ?? 'auto'}
+            className={p.side === sd ? 'small on' : 'small'}
+            aria-pressed={p.side === sd}
+            onClick={() => p.onSide(sd)}
+          >
+            {t(`diagram.side.${sd ?? 'auto'}`)}
+          </button>
+        ))}
       </div>
       {(clash || invalid) && <p className="hint bad-text">{clash ? t('diagram.nameTaken') : t('diagram.nameInvalid')}</p>}
       <div className="chips">

@@ -1,8 +1,11 @@
 import type { ModelSpec } from '../../../api/types'
 
 export type XY = { x: number; y: number }
-/** Posisi (pojok kiri atas) setiap konstruk di kanvas, kunci = nama konstruk. */
-export type Layout = Record<string, XY>
+export type Side = 'left' | 'right' | 'top' | 'bottom'
+/** Posisi konstruk (pojok kiri atas) dan, bila dipilih pengguna, sisi indikatornya. */
+export type Placement = XY & { side?: Side }
+/** Tata letak diagram, kunci = nama konstruk. */
+export type Layout = Record<string, Placement>
 
 export const CONSTRUCT_W = 140
 export const CONSTRUCT_H = 68
@@ -77,8 +80,6 @@ export function completeLayout(spec: ModelSpec, layout: Layout): Layout {
   return out
 }
 
-export type Side = 'left' | 'right' | 'top' | 'bottom'
-
 /**
  * Sisi tempat indikator digambar: sisi yang paling jauh dari jalur ke konstruk lain.
  * Bila seri, eksogen di kiri, endogen akhir di kanan, perantara di atas.
@@ -88,6 +89,7 @@ export function indicatorSide(spec: ModelSpec, name: string, layout: Layout = {}
   const hasOut = spec.paths.some((p) => p.from === name)
   const preferred: Side = !hasIn ? 'left' : !hasOut ? 'right' : 'top'
   const me = layout[name]
+  if (me?.side) return me.side
   if (!me) return preferred
   const dirs: { x: number; y: number }[] = []
   for (const p of spec.paths) {
