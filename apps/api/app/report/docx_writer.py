@@ -5,13 +5,14 @@ from __future__ import annotations
 import io
 
 from docx import Document
+from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
-from .content import Bullets, Heading, Para, Report, Table
+from .content import Bullets, Figure, Heading, Para, Report, Table
 
 RED = RGBColor(0xB4, 0x23, 0x18)
 HEADER_FILL = "DCE6F1"
@@ -91,6 +92,40 @@ def _table(doc, block: Table) -> None:
         doc.add_paragraph()
 
 
+def _new_section(doc, landscape: bool) -> None:
+    sec = doc.add_section(WD_SECTION.NEW_PAGE)
+    w, h = sec.page_width, sec.page_height
+    if landscape != (w > h):
+        sec.page_width, sec.page_height = h, w
+    sec.orientation = WD_ORIENT.LANDSCAPE if landscape else WD_ORIENT.PORTRAIT
+
+
+def _figure(doc, block: Figure) -> None:
+    # Diagram yang lebar diletakkan di halaman lanskap tersendiri agar angkanya terbaca.
+    wide = block.width_px / block.height_px > 1.3
+    if wide:
+        _new_section(doc, landscape=True)
+    max_w, max_h = (24.7, 15.0) if wide else (16.0, 20.0)
+    if block.caption:
+        cap = doc.add_paragraph()
+        cap.paragraph_format.keep_with_next = True
+        r = cap.add_run(block.caption)
+        r.bold = True
+        r.font.size = Pt(10)
+    width = Cm(max_w)
+    if block.height_px / block.width_px * max_w > max_h:
+        width = Cm(max_h * block.width_px / block.height_px)
+    doc.add_picture(io.BytesIO(block.png), width=width)
+    doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    if block.note:
+        note = doc.add_paragraph()
+        r = note.add_run(block.note)
+        r.italic = True
+        r.font.size = Pt(8.5)
+    if wide:
+        _new_section(doc, landscape=False)
+
+
 def write_docx(report: Report) -> bytes:
     doc = Document()
     normal = doc.styles["Normal"]
@@ -116,6 +151,8 @@ def write_docx(report: Report) -> bytes:
                 doc.add_paragraph(item, style="List Bullet")
         elif isinstance(block, Table):
             _table(doc, block)
+        elif isinstance(block, Figure):
+            _figure(doc, block)
 
     buf = io.BytesIO()
     doc.save(buf)

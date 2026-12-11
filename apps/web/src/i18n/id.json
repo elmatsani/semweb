@@ -82,6 +82,7 @@
   "res.export": "Tabel XLSX",
   "res.reportDocx": "Laporan Word",
   "res.reportPdf": "Laporan PDF",
+  "res.reportBusy": "Menyiapkan laporan…",
   "res.summary": "{n} observasi, {iter} iterasi.",
   "res.converged": "Algoritma konvergen.",
   "res.notConverged": "Algoritma belum konvergen.",

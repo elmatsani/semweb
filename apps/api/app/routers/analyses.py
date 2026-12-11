@@ -5,12 +5,13 @@ from typing import Any
 
 from fastapi import APIRouter
 from fastapi.responses import Response
+from pydantic import BaseModel
 from semweb_engine import bootstrap, estimate, prepare_data
 
 from ..config import settings
 from ..errors import ApiError
 from ..exporters.xlsx import build_workbook
-from ..report import build_report, write_docx, write_pdf
+from ..report import make_report, write_docx, write_pdf
 from ..schemas import BootstrapRequest, PLSRequest
 from ..serialize import bootstrap_result, pls_result
 from ..storage import analyses, datasets
@@ -115,27 +116,48 @@ def export_xlsx(analysis_id: str) -> Response:
     )
 
 
-@router.get("/{analysis_id}/report.docx")
-def export_docx(analysis_id: str) -> Response:
-    """Unduh laporan Word berbahasa Indonesia (bisa disunting)."""
-    content = write_docx(build_report(analyses.get(analysis_id)))
+class ReportRequest(BaseModel):
+    """Tata letak diagram dari layar: nama konstruk -> {x, y, side?}."""
+
+    layout: dict[str, dict[str, Any]] | None = None
+
+
+def _report_response(analysis_id: str, fmt: str, layout: dict[str, Any] | None) -> Response:
+    report = make_report(analyses.get(analysis_id), layout)
+    if fmt == "docx":
+        content = write_docx(report)
+        media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    else:
+        content = write_pdf(report)
+        media = "application/pdf"
     return Response(
         content,
-        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        media_type=media,
         headers={
-            "Content-Disposition": f'attachment; filename="laporan-semweb-{analysis_id[:8]}.docx"'
+            "Content-Disposition": f'attachment; filename="laporan-semweb-{analysis_id[:8]}.{fmt}"'
         },
     )
+
+
+@router.get("/{analysis_id}/report.docx")
+def export_docx(analysis_id: str) -> Response:
+    """Unduh laporan Word berbahasa Indonesia (diagram dengan tata letak otomatis)."""
+    return _report_response(analysis_id, "docx", None)
 
 
 @router.get("/{analysis_id}/report.pdf")
 def export_pdf(analysis_id: str) -> Response:
-    """Unduh laporan PDF berbahasa Indonesia."""
-    content = write_pdf(build_report(analyses.get(analysis_id)))
-    return Response(
-        content,
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": f'attachment; filename="laporan-semweb-{analysis_id[:8]}.pdf"'
-        },
-    )
+    """Unduh laporan PDF berbahasa Indonesia (diagram dengan tata letak otomatis)."""
+    return _report_response(analysis_id, "pdf", None)
+
+
+@router.post("/{analysis_id}/report.docx")
+def export_docx_layout(analysis_id: str, req: ReportRequest) -> Response:
+    """Laporan Word dengan diagram memakai tata letak dari editor."""
+    return _report_response(analysis_id, "docx", req.layout)
+
+
+@router.post("/{analysis_id}/report.pdf")
+def export_pdf_layout(analysis_id: str, req: ReportRequest) -> Response:
+    """Laporan PDF dengan diagram memakai tata letak dari editor."""
+    return _report_response(analysis_id, "pdf", req.layout)

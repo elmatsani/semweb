@@ -89,7 +89,31 @@ export const api = {
   exportUrl(analysisId: string): string {
     return `/api/analyses/${analysisId}/export.xlsx`
   },
-  reportUrl(analysisId: string, format: 'docx' | 'pdf'): string {
-    return `/api/analyses/${analysisId}/report.${format}`
+  /** Unduh laporan; tata letak diagram dari layar ikut dikirim agar gambarnya sama. */
+  async downloadReport(analysisId: string, format: 'docx' | 'pdf', layout: unknown): Promise<void> {
+    let res: Response
+    try {
+      res = await fetch(`/api/analyses/${analysisId}/report.${format}`, json({ layout }))
+    } catch {
+      throw new ApiError(0, ['Tidak bisa terhubung ke server.'])
+    }
+    if (!res.ok) {
+      const body = await res.json().catch(() => null)
+      if (res.status === 401 && body?.error?.code === 'perlu_login') {
+        window.dispatchEvent(new Event(SESSION_EXPIRED))
+      }
+      throw new ApiError(res.status, body?.error?.messages ?? [`Permintaan gagal (kode ${res.status}).`])
+    }
+    const name =
+      /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ??
+      `laporan-semweb.${format}`
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
   },
 }

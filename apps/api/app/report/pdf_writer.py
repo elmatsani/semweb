@@ -9,23 +9,28 @@ from xml.sax.saxutils import escape
 import reportlab
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
+    BaseDocTemplate,
+    Frame,
+    Image,
     KeepTogether,
     ListFlowable,
     ListItem,
+    NextPageTemplate,
+    PageBreak,
+    PageTemplate,
     Paragraph,
-    SimpleDocTemplate,
     Spacer,
     TableStyle,
 )
 from reportlab.platypus import Table as RLTable
 
-from .content import Bullets, Heading, Para, Report, Table
+from .content import Bullets, Figure, Heading, Para, Report, Table
 
 # Font Vera ikut terpasang bersama ReportLab dan memuat huruf seperti ², ≥, dan –.
 _FONT_DIR = os.path.join(os.path.dirname(reportlab.__file__), "fonts")
@@ -168,12 +173,46 @@ def _table(block: Table, st, width: float):
     return [KeepTogether(parts)] if len(block.rows) <= 25 else parts
 
 
+MARGIN = 2 * cm
+LAND = landscape(A4)
+
+
+def _figure(block: Figure, st, width: float, height: float):
+    # Diagram yang lebar diletakkan di halaman lanskap tersendiri agar angkanya terbaca.
+    wide = block.width_px / block.height_px > 1.3
+    if wide:
+        width, height = LAND[0] - 2 * MARGIN, LAND[1] - 2 * MARGIN
+    w = width
+    h = w * block.height_px / block.width_px
+    limit = height * (0.85 if wide else 0.75)
+    if h > limit:
+        h = limit
+        w = h * block.width_px / block.height_px
+    parts = []
+    if block.caption:
+        parts.append(Paragraph(_txt(block.caption), st["caption"]))
+    parts.append(Image(io.BytesIO(block.png), width=w, height=h))
+    if block.note:
+        parts.append(Spacer(1, 2))
+        parts.append(Paragraph(_txt(block.note), st["note"]))
+    parts.append(Spacer(1, 6))
+    if wide:
+        return [
+            NextPageTemplate("lanskap"),
+            PageBreak(),
+            KeepTogether(parts),
+            NextPageTemplate("potret"),
+            PageBreak(),
+        ]
+    return [KeepTogether(parts)]
+
+
 def _footer(canvas, doc) -> None:
     canvas.saveState()
     canvas.setFont("Vera", 7.5)
     canvas.setFillColor(colors.HexColor("#6B7280"))
     canvas.drawString(2 * cm, 1.2 * cm, "SEMWEB – Laporan Analisis PLS-SEM")
-    canvas.drawRightString(A4[0] - 2 * cm, 1.2 * cm, f"Halaman {doc.page}")
+    canvas.drawRightString(canvas._pagesize[0] - 2 * cm, 1.2 * cm, f"Halaman {doc.page}")
     canvas.restoreState()
 
 
@@ -181,15 +220,26 @@ def write_pdf(report: Report) -> bytes:
     _fonts()
     st = _styles()
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(
+    doc = BaseDocTemplate(
         buf,
         pagesize=A4,
-        leftMargin=2 * cm,
-        rightMargin=2 * cm,
-        topMargin=2 * cm,
-        bottomMargin=2 * cm,
+        leftMargin=MARGIN,
+        rightMargin=MARGIN,
+        topMargin=MARGIN,
+        bottomMargin=MARGIN,
         title=report.title,
         author="SEMWEB",
+    )
+
+    def frame(size) -> Frame:
+        w, h = size
+        return Frame(MARGIN, MARGIN, w - 2 * MARGIN, h - 2 * MARGIN, id="isi")
+
+    doc.addPageTemplates(
+        [
+            PageTemplate("potret", frames=[frame(A4)], pagesize=A4, onPage=_footer),
+            PageTemplate("lanskap", frames=[frame(LAND)], pagesize=LAND, onPage=_footer),
+        ]
     )
     flow = [
         Paragraph(_txt(report.title), st["title"]),
@@ -213,6 +263,8 @@ def write_pdf(report: Report) -> bytes:
                     leftIndent=12,
                 )
             ]
+        elif isinstance(block, Figure):
+            items = _figure(block, st, doc.width, doc.height)
         else:
             items = _table(block, st, doc.width)
         if pending:
@@ -222,5 +274,5 @@ def write_pdf(report: Report) -> bytes:
         else:
             flow += items
     flow += pending
-    doc.build(flow, onFirstPage=_footer, onLaterPages=_footer)
+    doc.build(flow)
     return buf.getvalue()
