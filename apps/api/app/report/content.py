@@ -7,9 +7,12 @@ Ambang interpretasi mengikuti Hair et al. (2022) dan Henseler et al. (2015).
 
 from __future__ import annotations
 
+import io
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
+
+from PIL import Image
 
 LOADING_MIN = 0.708
 LOADING_DROP = 0.40
@@ -50,7 +53,16 @@ class Table:
     bold_rows: set[int] = field(default_factory=set)
 
 
-Block = Heading | Para | Bullets | Table
+@dataclass
+class Figure:
+    png: bytes
+    width_px: int
+    height_px: int
+    caption: str | None = None
+    note: str | None = None
+
+
+Block = Heading | Para | Bullets | Table | Figure
 
 
 @dataclass
@@ -492,13 +504,29 @@ def _closing() -> list[Block]:
     ]
 
 
-def build_report(record: dict[str, Any], now: datetime | None = None) -> Report:
+def _figure(png: bytes, boot: dict[str, Any] | None) -> Figure:
+    with Image.open(io.BytesIO(png)) as im:
+        w, h = im.size
+    note = (
+        "Angka di panah indikator = outer loading (merah bila < 0,708); di panah antar "
+        "konstruk = path coefficient"
+        + (" dan nilai p dari bootstrapping" if boot else "")
+        + "; di dalam elips = R²."
+    )
+    return Figure(png, w, h, caption="Gambar 1. Diagram model hasil estimasi", note=note)
+
+
+def build_report(
+    record: dict[str, Any], now: datetime | None = None, diagram_png: bytes | None = None
+) -> Report:
     res = record["result"]
     boot = record.get("bootstrap")
     now = now or datetime.now()
     blocks: list[Block] = []
     blocks += _summary(record)
     blocks += _model(res)
+    if diagram_png:
+        blocks.append(_figure(diagram_png, boot))
     blocks += _outer(res, boot)
     blocks += _reliability(res)
     blocks += _discriminant(res)

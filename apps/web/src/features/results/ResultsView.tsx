@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { api } from '../../api/client'
+import { api, ApiError } from '../../api/client'
 import type { Analysis } from '../../api/types'
 import { fmt, fmtP } from '../../components/format'
 import { MatrixTable } from '../../components/MatrixTable'
@@ -17,6 +17,20 @@ type Props = { analysis: Analysis; layout: Layout; onLayout: (l: Layout) => void
 
 export function ResultsView({ analysis, layout, onLayout }: Props) {
   const [tab, setTab] = useState<Tab>('diagram')
+  const [busy, setBusy] = useState<'docx' | 'pdf' | null>(null)
+  const [reportError, setReportError] = useState<string[]>([])
+
+  async function download(format: 'docx' | 'pdf') {
+    setBusy(format)
+    setReportError([])
+    try {
+      await api.downloadReport(analysis.id, format, layout)
+    } catch (e) {
+      setReportError(e instanceof ApiError ? e.messages : [String(e)])
+    } finally {
+      setBusy(null)
+    }
+  }
   const r = analysis.result
   const b = analysis.bootstrap
   const tabs: Tab[] = ['diagram', 'outer', 'reliability', 'htmt', 'fl', 'cross', 'inner', ...(b ? (['boot'] as Tab[]) : [])]
@@ -51,12 +65,12 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
       <div className="row spread">
         <h2>4. {t('res.title')}</h2>
         <div className="row">
-          <a className="button primary" href={api.reportUrl(analysis.id, 'docx')} download>
-            {t('res.reportDocx')}
-          </a>
-          <a className="button" href={api.reportUrl(analysis.id, 'pdf')} download>
-            {t('res.reportPdf')}
-          </a>
+          <button className="primary" disabled={busy !== null} onClick={() => void download('docx')}>
+            {busy === 'docx' ? t('res.reportBusy') : t('res.reportDocx')}
+          </button>
+          <button disabled={busy !== null} onClick={() => void download('pdf')}>
+            {busy === 'pdf' ? t('res.reportBusy') : t('res.reportPdf')}
+          </button>
           <a className="button" href={api.exportUrl(analysis.id)} download>
             {t('res.export')}
           </a>
@@ -66,6 +80,7 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
         {t('res.summary', { n: r.n, iter: r.iterations })}{' '}
         {r.converged ? t('res.converged') : t('res.notConverged')}
       </p>
+      <Messages kind="error" items={reportError} />
       <Messages kind="warning" items={[...r.warnings, ...(b?.warnings ?? [])]} />
 
       <div className="tabs" role="tablist">

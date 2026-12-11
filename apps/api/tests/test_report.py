@@ -111,3 +111,49 @@ def test_interpretation_flags_weak_items():
     assert "sangat lemah" in text
     loading_table = [b for b in rep.blocks if isinstance(b, Table)][1]
     assert loading_table.flagged == {(1, 2), (2, 2)}
+
+
+def test_report_with_layout_contains_diagram(client, dataset_id, mobi_syntax):
+    aid = _run(client, dataset_id, mobi_syntax, boot=True)
+    layout = {"Image": {"x": 0, "y": 0, "side": "top"}, "Loyalty": {"x": 900, "y": 300}}
+    r = client.post(f"/api/analyses/{aid}/report.docx", json={"layout": layout})
+    assert r.status_code == 200
+    doc = Document(io.BytesIO(r.content))
+    assert len(doc.inline_shapes) == 1
+    text = "\n".join(p.text for p in doc.paragraphs)
+    assert "Gambar 1. Diagram model hasil estimasi" in text
+
+    r = client.post(f"/api/analyses/{aid}/report.pdf", json={"layout": layout})
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")
+    # Tanpa tata letak (GET) diagram tetap ada, memakai tata letak otomatis.
+    r = client.get(f"/api/analyses/{aid}/report.docx")
+    assert len(Document(io.BytesIO(r.content)).inline_shapes) == 1
+
+
+def test_diagram_respects_indicator_side():
+    from PIL import Image
+
+    from app.report.diagram import render_diagram
+
+    record = {
+        "result": {
+            "constructs": ["A", "B"],
+            "outer": [
+                {"construct": "A", "indicator": "a1", "loading": 0.9},
+                {"construct": "A", "indicator": "a2", "loading": 0.5},
+                {"construct": "B", "indicator": "b1", "loading": 0.8},
+            ],
+            "paths": [{"from": "A", "to": "B", "coefficient": 0.4}],
+            "r_squared": [{"construct": "B", "r2": 0.16, "r2_adj": 0.15}],
+        }
+    }
+
+    def size(layout):
+        with Image.open(io.BytesIO(render_diagram(record, layout))) as im:
+            return im.size
+
+    side_by_side = size({"A": {"x": 0, "y": 0, "side": "left"}, "B": {"x": 340, "y": 0}})
+    stacked = size({"A": {"x": 0, "y": 0, "side": "top"}, "B": {"x": 340, "y": 0}})
+    # Indikator di atas membuat gambar lebih tinggi dan lebih sempit.
+    assert stacked[1] > side_by_side[1]
+    assert stacked[0] < side_by_side[0]
