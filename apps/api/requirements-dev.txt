@@ -1,0 +1,3 @@
+# Pasang mesin dari repo ini lalu API dalam mode editable (jalankan dari apps/api).
+-e ../../packages/engine[dev]
+-e .[dev]

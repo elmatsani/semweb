@@ -1,0 +1,173 @@
+"""Ekspor hasil analisis ke XLSX, satu tabel per sheet, label berbahasa Indonesia."""
+
+from __future__ import annotations
+
+import io
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Any
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.worksheet import Worksheet
+
+NUM_FMT = "0.000"
+P_FMT = "0.000"
+HEADER_FILL = PatternFill("solid", fgColor="DCE6F1")
+BOLD = Font(bold=True)
+
+
+def _table(
+    ws: Worksheet,
+    title: str,
+    headers: Sequence[str],
+    rows: Sequence[Sequence[Any]],
+    note: str | None = None,
+) -> None:
+    ws.append([title])
+    ws.cell(row=ws.max_row, column=1).font = Font(bold=True, size=12)
+    if note:
+        ws.append([note])
+        ws.cell(row=ws.max_row, column=1).alignment = Alignment(wrap_text=False)
+    ws.append([])
+    ws.append(list(headers))
+    for cell in ws[ws.max_row]:
+        cell.font = BOLD
+        cell.fill = HEADER_FILL
+    for row in rows:
+        ws.append(list(row))
+        for cell in ws[ws.max_row]:
+            if isinstance(cell.value, float):
+                cell.number_format = NUM_FMT
+    for i, _ in enumerate(headers, start=1):
+        letter = get_column_letter(i)
+        width = max(len(str(c.value)) if c.value is not None else 0 for c in ws[letter])
+        ws.column_dimensions[letter].width = min(max(10, width + 2), 45)
+
+
+def _matrix_rows(m: dict[str, Any]) -> tuple[list[str], list[list[Any]]]:
+    headers = ["", *m["cols"]]
+    rows = [[name, *vals] for name, vals in zip(m["rows"], m["values"], strict=True)]
+    return headers, rows
+
+
+def build_workbook(record: dict[str, Any]) -> bytes:
+    res = record["result"]
+    boot = record.get("bootstrap")
+    wb = Workbook()
+
+    ws = wb.active
+    ws.title = "Ringkasan"
+    s = res["settings"]
+    info = [
+        ("Aplikasi", "SEMWEB"),
+        ("Dibuat", datetime.now().strftime("%Y-%m-%d %H:%M")),
+        ("Dataset", record.get("dataset_filename", "")),
+        ("Jumlah observasi dipakai", res["n"]),
+        ("Jumlah observasi awal", res["n_original"]),
+        (
+            "Skema bobot dalam",
+            {"path": "Path weighting", "factor": "Factor", "centroid": "Centroid"}[s["weighting"]],
+        ),
+        (
+            "Penanganan nilai hilang",
+            {"mean": "Ganti rata-rata", "casewise": "Casewise deletion"}[s["missing"]],
+        ),
+        ("Iterasi", res["iterations"]),
+        ("Konvergen", "Ya" if res["converged"] else "Tidak"),
+    ]
+    if boot:
+        info += [
+            ("Resampel bootstrap (valid/diminta)", f"{boot['n_valid']}/{boot['n_requested']}"),
+            ("Seed", boot["seed"]),
+            ("Tingkat kepercayaan CI", boot["ci"]),
+        ]
+    _table(ws, "Ringkasan analisis PLS-SEM", ["Butir", "Nilai"], info)
+    for w in res["warnings"] + (boot["warnings"] if boot else []):
+        ws.append(["Peringatan", w])
+
+    ws = wb.create_sheet("Outer model")
+    _table(
+        ws,
+        "Outer loading dan outer weight",
+        ["Konstruk", "Indikator", "Loading", "Weight"],
+        [[o["construct"], o["indicator"], o["loading"], o["weight"]] for o in res["outer"]],
+        "Kriteria umum: loading ≥ 0,708 (Hair et al.).",
+    )
+
+    ws = wb.create_sheet("Reliabilitas")
+    _table(
+        ws,
+        "Reliabilitas dan validitas konvergen",
+        ["Konstruk", "Cronbach's alpha", "rho_A", "Composite reliability (rho_C)", "AVE"],
+        [
+            [r["construct"], r["alpha"], r["rho_a"], r["rho_c"], r["ave"]]
+            for r in res["reliability"]
+        ],
+        "Kriteria umum: alpha dan rho_C 0,70 sampai 0,95; AVE ≥ 0,50.",
+    )
+
+    ws = wb.create_sheet("HTMT")
+    h, rows = _matrix_rows(res["htmt"])
+    _table(
+        ws,
+        "Heterotrait-monotrait ratio (HTMT)",
+        h,
+        rows,
+        "Kriteria umum: HTMT < 0,85 (atau < 0,90).",
+    )
+
+    ws = wb.create_sheet("Fornell-Larcker")
+    h, rows = _matrix_rows(res["fornell_larcker"])
+    _table(
+        ws,
+        "Kriteria Fornell-Larcker",
+        h,
+        rows,
+        "Diagonal = akar AVE; di bawah diagonal = korelasi antar konstruk.",
+    )
+
+    ws = wb.create_sheet("Cross loading")
+    h, rows = _matrix_rows(res["cross_loadings"])
+    _table(ws, "Cross loading", h, rows)
+
+    ws = wb.create_sheet("Inner model")
+    _table(
+        ws,
+        "Path coefficient",
+        ["Dari", "Ke", "Koefisien"],
+        [[p["from"], p["to"], p["coefficient"]] for p in res["paths"]],
+    )
+    ws.append([])
+    _table(
+        ws,
+        "R²",
+        ["Konstruk", "R²", "R² adjusted"],
+        [[r["construct"], r["r2"], r["r2_adj"]] for r in res["r_squared"]],
+    )
+
+    if boot:
+        ci_lo = f"CI {(1 - boot['ci']) / 2:.1%}"
+        ci_hi = f"CI {1 - (1 - boot['ci']) / 2:.1%}"
+        cols = ["Sampel asli (O)", "Rata-rata (M)", "SD", "t", "p", ci_lo, ci_hi]
+        keys = ["original", "mean", "sd", "t", "p", "ci_lower", "ci_upper"]
+        ws = wb.create_sheet("Bootstrap jalur")
+        _table(
+            ws,
+            "Bootstrapping: path coefficient",
+            ["Dari", "Ke", *cols],
+            [[p["from"], p["to"], *[p[k] for k in keys]] for p in boot["paths"]],
+            "p dua arah dari distribusi t (df = resampel valid - 1); CI persentil.",
+        )
+        ws = wb.create_sheet("Bootstrap loading")
+        _table(
+            ws,
+            "Bootstrapping: outer loading",
+            ["Konstruk", "Indikator", *cols],
+            [[r["construct"], r["indicator"], *[r[k] for k in keys]] for r in boot["loadings"]],
+        )
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

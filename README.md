@@ -1,0 +1,98 @@
+# SEMWEB
+
+Aplikasi analisis **SEM-PLS berbasis web** untuk peneliti, dengan antarmuka berbahasa Indonesia.
+Sasaran awal: dipakai peneliti dan perekayasa BRIN, dipasang di infrastruktur dalam negeri.
+
+> Status: pengembangan Fase 1 (MVP). Lihat [Roadmap](#roadmap-fase-1).
+
+## Struktur repo
+
+```
+semweb/
+├── apps/
+│   ├── api/                 # FastAPI (Python)
+│   └── web/                 # React + TypeScript + Vite
+├── packages/
+│   └── engine/              # semweb_engine: mesin PLS-SEM (Python murni, NumPy)
+│       └── tests/fixtures/  # golden fixture dari seminr
+└── tools/
+    └── seminr-oracle/       # skrip R pembuat golden fixture
+```
+
+## Mesin PLS (`packages/engine`)
+
+`semweb_engine` adalah paket Python murni tanpa ketergantungan web. Fase 1 mendukung:
+
+- Definisi model lewat sintaks teks (gaya lavaan/seminr) atau JSON, dengan validasi
+  (siklus, konstruk tanpa indikator, indikator ganda, kolom tidak ada) dan pesan galat
+  berbahasa Indonesia.
+- Penanganan nilai hilang: penggantian rata-rata atau casewise deletion, kode hilang (mis. `-99`).
+- Algoritma PLS-SEM iteratif, skema bobot dalam *path* (bawaan), *factor*, *centroid*;
+  Mode A (reflektif); konvergensi 1e-7, maks 300 iterasi.
+- Outer model: outer weight, outer loading, cross-loading, Cronbach's alpha, rho_C, rho_A, AVE,
+  HTMT, Fornell-Larcker.
+- Inner model: path coefficient, R², R² adjusted.
+- Bootstrapping: CI persentil, t, p dua arah; deterministik dengan seed, bisa paralel.
+- Statistik deskriptif (mean, SD, min, median, max, skewness, kurtosis).
+
+Contoh:
+
+```python
+import pandas as pd
+from semweb_engine import parse_syntax, estimate, bootstrap
+
+spec = parse_syntax("""
+# outer model (reflektif)
+Kepuasan  =~ KP1 + KP2 + KP3
+Loyalitas =~ LY1 + LY2 + LY3
+# inner model
+Loyalitas ~ Kepuasan
+""")
+data = pd.read_csv("survei.csv")
+hasil = estimate(data, spec)
+print(hasil.outer_loadings, hasil.reliability, hasil.htmt, hasil.r_squared)
+
+boot = bootstrap(data, spec, n=2000, seed=1)
+print(boot.paths)  # original, mean, sd, t, p, ci_lower, ci_upper
+```
+
+### Validasi kebenaran
+
+Angka mesin dibandingkan dengan paket R [seminr](https://github.com/sem-in-r/seminr)
+(dipakai **hanya** sebagai acuan uji, tidak di produksi) dengan toleransi 1e-6 pada dua model:
+Corporate Reputation (Hair et al., dengan nilai hilang) dan ECSI (data `mobi`, 7 konstruk).
+Selisih yang teramati saat ini di bawah 1e-14. Bootstrapping dibandingkan secara statistik
+karena generator acak R dan NumPy berbeda.
+
+Membuat ulang fixture (perlu R, seminr, jsonlite):
+
+```bash
+Rscript tools/seminr-oracle/generate_fixtures.R packages/engine/tests/fixtures
+```
+
+Dataset di `tests/fixtures/` berasal dari paket seminr dan hanya dipakai untuk pengujian.
+
+## Menjalankan saat pengembangan
+
+Kebutuhan: Python ≥ 3.11, Node.js ≥ 20.
+
+```bash
+# Mesin + uji
+cd packages/engine && pip install -e ".[dev]" && pytest
+
+# API (http://127.0.0.1:8000, dokumentasi di /docs)
+cd apps/api && pip install -r requirements-dev.txt && uvicorn app.main:app --reload
+
+# Frontend (http://127.0.0.1:5173, /api diteruskan ke API)
+cd apps/web && npm install && npm run dev
+```
+
+## Roadmap Fase 1
+
+- [x] Kerangka monorepo, CI
+- [x] Mesin PLS reflektif + golden test terhadap seminr
+- [x] API: unggah CSV, validasi model, estimasi PLS, bootstrapping, ekspor XLSX
+- [x] Antarmuka: unggah data, form dan sintaks model, tabel hasil, ekspor
+- [ ] Login SSO, penyimpanan PostgreSQL, paket Docker Compose untuk server BRIN
+
+Editor visual (React Flow) dan antrean job (Celery) masuk Fase 2.

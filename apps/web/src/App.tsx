@@ -1,0 +1,68 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { Analysis, Dataset, ModelSpec } from './api/types'
+import { AnalysisStep } from './features/analysis/AnalysisStep'
+import { DataStep } from './features/data/DataStep'
+import { ModelStep } from './features/model/ModelStep'
+import { emptySpec } from './features/model/syntax'
+import { ResultsView } from './features/results/ResultsView'
+import { t } from './i18n'
+
+type Health = { status: string; engine_version: string }
+
+export default function App() {
+  const [health, setHealth] = useState<Health | null>(null)
+  const [offline, setOffline] = useState(false)
+  const [dataset, setDataset] = useState<Dataset | null>(null)
+  const [spec, setSpec] = useState<ModelSpec>(emptySpec)
+  const [valid, setValid] = useState(false)
+  const [analysis, setAnalysis] = useState<Analysis | null>(null)
+
+  useEffect(() => {
+    fetch('/api/health')
+      .then((r) => (r.ok ? (r.json() as Promise<Health>) : Promise.reject(r.status)))
+      .then(setHealth)
+      .catch(() => setOffline(true))
+  }, [])
+
+  const onValidity = useCallback((v: boolean) => setValid(v), [])
+
+  function changeDataset(d: Dataset | null) {
+    setDataset(d)
+    setAnalysis(null)
+  }
+
+  const columns =
+    dataset?.profile.filter((c) => c.type === 'numerik' && c.valid_name).map((c) => c.name) ?? []
+
+  return (
+    <main className="app">
+      <header>
+        <h1>{t('app.title')}</h1>
+        <p className="tagline">{t('app.tagline')}</p>
+        {offline && <p className="msg msg-error">{t('status.error')}</p>}
+      </header>
+      <DataStep dataset={dataset} onChange={changeDataset} />
+      <ModelStep
+        columns={columns}
+        datasetId={dataset?.id ?? null}
+        spec={spec}
+        onChange={(s) => {
+          setSpec(s)
+          setValid(false)
+        }}
+        onValidity={onValidity}
+      />
+      <AnalysisStep
+        datasetId={dataset?.id ?? null}
+        spec={spec}
+        ready={Boolean(dataset) && valid}
+        onResult={setAnalysis}
+      />
+      {analysis && <ResultsView analysis={analysis} />}
+      <footer>
+        {t('footer.note')}
+        {health && ` · ${t('status.engine', { version: health.engine_version })}`}
+      </footer>
+    </main>
+  )
+}
