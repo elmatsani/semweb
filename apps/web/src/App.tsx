@@ -91,6 +91,7 @@ export default function App() {
       <footer>
         {t('footer.note')}
         {health && ` · ${t('status.engine', { version: health.engine_version })}`}
+        {` · ${t('status.build', { date: __BUILD_DATE__ })}`}
       </footer>
     </main>
   )
