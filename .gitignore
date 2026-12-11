@@ -16,6 +16,7 @@ apps/web/dist/
 # Lingkungan & data lokal
 .env
 .env.*
+!.env.example
 *.local
 /data/
 /uploads/

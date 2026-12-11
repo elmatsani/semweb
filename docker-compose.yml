@@ -1,0 +1,56 @@
+# SEMWEB untuk server lokal atau VPS pribadi.
+#
+#   cp .env.example .env      # isi kata sandi, dsb.
+#   docker compose up -d --build
+#
+# Buka http://localhost:8080 (atau port SEMWEB_PORT).
+# Untuk HTTPS otomatis di VPS dengan domain: docker compose --profile https up -d --build
+# Panduan lengkap: docs/instalasi.md
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      SEMWEB_PASSWORD: ${SEMWEB_PASSWORD:-}
+      SEMWEB_SECRET_KEY: ${SEMWEB_SECRET_KEY:-}
+      SEMWEB_COOKIE_SECURE: ${SEMWEB_COOKIE_SECURE:-0}
+      SEMWEB_RETENTION_DAYS: ${SEMWEB_RETENTION_DAYS:-30}
+      SEMWEB_MAX_UPLOAD_MB: ${SEMWEB_MAX_UPLOAD_MB:-20}
+      SEMWEB_MAX_BOOTSTRAP: ${SEMWEB_MAX_BOOTSTRAP:-2000}
+      SEMWEB_BOOTSTRAP_WORKERS: ${SEMWEB_BOOTSTRAP_WORKERS:-}
+    volumes:
+      - semweb-data:/data
+
+  web:
+    build:
+      context: apps/web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${SEMWEB_BIND:-127.0.0.1}:${SEMWEB_PORT:-8080}:80"
+
+  # HTTPS otomatis (Let's Encrypt) untuk VPS dengan nama domain.
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - web
+    environment:
+      SEMWEB_DOMAIN: ${SEMWEB_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  semweb-data:
+  caddy-data:
+  caddy-config:

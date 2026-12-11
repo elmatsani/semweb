@@ -6,7 +6,6 @@
   "footer.note": "Versi pengembangan Fase 1",
   "common.delete": "Hapus",
   "common.loading": "Memuat…",
-
   "data.title": "Data",
   "data.hint": "Unggah file CSV dengan baris pertama berisi nama kolom. Pemisah koma atau titik koma (ekspor Excel) didukung. Hapus kolom identitas responden (nama, email, NIK) sebelum mengunggah.",
   "data.choose": "Pilih file CSV…",
@@ -21,7 +20,6 @@
   "data.identity": "identitas?",
   "data.preview": "Pratinjau 20 baris pertama",
   "data.describe": "Statistik deskriptif",
-
   "model.title": "Model",
   "model.tab.form": "Form",
   "model.tab.syntax": "Sintaks teks",
@@ -38,7 +36,6 @@
   "model.syntaxHint": "Gunakan =~ untuk konstruk reflektif (Konstruk =~ X1 + X2) dan ~ untuk jalur (Tujuan ~ Prediktor1 + Prediktor2). Baris diawali # adalah komentar.",
   "model.applySyntax": "Terapkan sintaks",
   "model.valid": "Model valid dan siap dihitung.",
-
   "run.title": "Analisis",
   "run.weighting": "Skema bobot dalam",
   "run.weighting.path": "Path weighting (bawaan)",
@@ -57,7 +54,6 @@
   "run.bootstrapHint": "Bisa memerlukan beberapa detik.",
   "run.running": "Sedang menghitung…",
   "run.notReady": "Unggah data dan lengkapi model yang valid untuk mulai menghitung.",
-
   "res.title": "Hasil",
   "res.export": "Unduh XLSX",
   "res.summary": "{n} observasi, {iter} iterasi.",
@@ -83,5 +79,10 @@
   "res.boot.hint": "{valid} dari {total} resampel valid, seed {seed}. p dua arah dari distribusi t; CI persentil {ci}%. Baris tebal signifikan pada α = 5%.",
   "res.boot.original": "Sampel asli (O)",
   "res.boot.mean": "Rata-rata (M)",
-  "res.boot.ci": "Interval kepercayaan"
+  "res.boot.ci": "Interval kepercayaan",
+  "auth.title": "Masuk ke SEMWEB",
+  "auth.password": "Kata sandi",
+  "auth.submit": "Masuk",
+  "auth.submitting": "Memeriksa…",
+  "auth.logout": "Keluar"
 }

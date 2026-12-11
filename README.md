@@ -72,6 +72,16 @@ Rscript tools/seminr-oracle/generate_fixtures.R packages/engine/tests/fixtures
 
 Dataset di `tests/fixtures/` berasal dari paket seminr dan hanya dipakai untuk pengujian.
 
+## Instalasi (Docker)
+
+Untuk server lokal atau VPS pribadi, lihat **[docs/instalasi.md](docs/instalasi.md)**. Ringkasnya:
+
+```bash
+cp .env.example .env   # isi SEMWEB_PASSWORD dan SEMWEB_SECRET_KEY
+docker compose up -d --build
+# buka http://localhost:8080
+```
+
 ## Menjalankan saat pengembangan
 
 Kebutuhan: Python ≥ 3.11, Node.js ≥ 20.
@@ -93,6 +103,7 @@ cd apps/web && npm install && npm run dev
 - [x] Mesin PLS reflektif + golden test terhadap seminr
 - [x] API: unggah CSV, validasi model, estimasi PLS, bootstrapping, ekspor XLSX
 - [x] Antarmuka: unggah data, form dan sintaks model, tabel hasil, ekspor
-- [ ] Login SSO, penyimpanan PostgreSQL, paket Docker Compose untuk server BRIN
+- [x] Paket Docker Compose (lokal/VPS, HTTPS opsional) dengan login sederhana satu kata sandi
+- [ ] Login SSO institusi dan penyimpanan PostgreSQL (ditunda)
 
 Editor visual (React Flow) dan antrean job (Celery) masuk Fase 2.
