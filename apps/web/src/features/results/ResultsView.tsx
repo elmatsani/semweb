@@ -50,9 +50,17 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
     <section className="card">
       <div className="row spread">
         <h2>4. {t('res.title')}</h2>
-        <a className="button primary" href={api.exportUrl(analysis.id)} download>
-          {t('res.export')}
-        </a>
+        <div className="row">
+          <a className="button primary" href={api.reportUrl(analysis.id, 'docx')} download>
+            {t('res.reportDocx')}
+          </a>
+          <a className="button" href={api.reportUrl(analysis.id, 'pdf')} download>
+            {t('res.reportPdf')}
+          </a>
+          <a className="button" href={api.exportUrl(analysis.id)} download>
+            {t('res.export')}
+          </a>
+        </div>
       </div>
       <p className="hint">
         {t('res.summary', { n: r.n, iter: r.iterations })}{' '}
