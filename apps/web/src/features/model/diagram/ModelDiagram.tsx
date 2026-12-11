@@ -395,17 +395,22 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
           setSelected(null)
           setMenu(null)
         }}
-        onNodeContextMenu={
-          readOnly
-            ? undefined
-            : (e, node) => {
-                if (!node.id.startsWith('c:')) return
-                e.preventDefault()
-                const box = wrapper.current?.getBoundingClientRect()
-                setSelected(node.id)
-                setMenu({ name: node.id.slice(2), x: e.clientX - (box?.left ?? 0), y: e.clientY - (box?.top ?? 0) })
-              }
-        }
+        onNodeContextMenu={(e, node) => {
+          // Klik kanan pada elips atau pada salah satu kotak indikatornya.
+          const name = node.id.startsWith('c:') ? node.id.slice(2) : owner.get(node.id.slice(2))
+          if (!name) return
+          e.preventDefault()
+          const box = wrapper.current?.getBoundingClientRect()
+          if (!readOnly) setSelected(`c:${name}`)
+          setMenu({ name, x: e.clientX - (box?.left ?? 0), y: e.clientY - (box?.top ?? 0) })
+        }}
+        // Tanpa handler klik, React Flow mematikan pointer event node pada mode baca saja,
+        // sehingga klik kanan jatuh ke menu bawaan browser.
+        onNodeClick={() => setMenu(null)}
+        onPaneContextMenu={(e) => {
+          e.preventDefault()
+          setMenu(null)
+        }}
         onMoveStart={() => setMenu(null)}
         nodesDraggable={!readOnly}
         nodesConnectable={!readOnly}
