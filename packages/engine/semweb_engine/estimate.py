@@ -39,6 +39,9 @@ class PLSSettings:
     # Consistent PLS (PLSc, Dijkstra & Henseler, 2015): konstruk reflektif diperlakukan sebagai
     # common factor; korelasi konstruk dikoreksi dengan rho_A.
     consistent: bool = False
+    # Kolom kelompok untuk pemusatan indikator per kelompok (analisis "within"); bootstrap
+    # lalu diambil terstratifikasi per kelompok.
+    center_by: str | None = None
 
 
 @dataclass
@@ -807,7 +810,7 @@ def estimate(
     prepared = (
         data
         if isinstance(data, PreparedData)
-        else prepare_data(data, spec, settings.missing, settings.missing_value)
+        else prepare_data(data, spec, settings.missing, settings.missing_value, settings.center_by)
     )
     st = _Structure.from_spec(spec)
     raw = prepared.frame[st.base_indicators].to_numpy(dtype=float)

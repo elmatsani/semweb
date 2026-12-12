@@ -35,3 +35,11 @@ def validate_model(req: ValidateRequest) -> dict[str, Any]:
     columns = datasets.meta(req.dataset_id).columns if req.dataset_id else None
     problems = spec.problems(columns)
     return {"valid": not problems, "problems": problems, "spec": spec.to_dict()}
+
+
+@router.get("/report-template")
+def model_report_template() -> dict[str, Any]:
+    """Daftar bagian Laporan Model (format OR TKPEKM) beserta petunjuk isinya."""
+    from ..report.model_report import template
+
+    return template()

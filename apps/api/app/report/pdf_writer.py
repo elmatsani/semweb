@@ -30,7 +30,8 @@ from reportlab.platypus import (
 )
 from reportlab.platypus import Table as RLTable
 
-from .content import Bullets, Figure, Heading, Para, Report, Table
+from .content import Bullets, Cover, Figure, Heading, Numbered, Para, Report, Table
+from .content import PageBreak as BreakBlock
 
 # Font Vera ikut terpasang bersama ReportLab dan memuat huruf seperti ², ≥, dan –.
 _FONT_DIR = os.path.join(os.path.dirname(reportlab.__file__), "fonts")
@@ -112,6 +113,36 @@ def _styles():
         ),
         "note": ParagraphStyle(
             "note", parent=body, fontName="Vera-Italic", fontSize=7.5, leading=10, alignment=0
+        ),
+        "cover_label": ParagraphStyle(
+            "cover_label",
+            parent=body,
+            fontName="Vera-Bold",
+            fontSize=13,
+            leading=17,
+            alignment=1,
+            spaceAfter=14,
+        ),
+        "cover_title": ParagraphStyle(
+            "cover_title",
+            parent=body,
+            fontName="Vera-Bold",
+            fontSize=16,
+            leading=21,
+            alignment=1,
+            spaceAfter=16,
+        ),
+        "cover_normal": ParagraphStyle(
+            "cover_normal", parent=body, fontSize=11.5, leading=15, alignment=1, spaceAfter=6
+        ),
+        "cover_small": ParagraphStyle(
+            "cover_small",
+            parent=body,
+            fontName="Vera-Italic",
+            fontSize=10.5,
+            leading=14,
+            alignment=1,
+            spaceAfter=6,
         ),
         "cell": ParagraphStyle(
             "cell", parent=body, fontSize=7.5, leading=9.5, alignment=0, spaceAfter=0
@@ -210,11 +241,15 @@ def _figure(block: Figure, st, width: float, height: float):
     return [KeepTogether(parts)]
 
 
+def _txt_plain(s: str) -> str:
+    return str(s).replace("→", "->")[:110]
+
+
 def _footer(canvas, doc) -> None:
     canvas.saveState()
     canvas.setFont("Vera", 7.5)
     canvas.setFillColor(colors.HexColor("#6B7280"))
-    canvas.drawString(2 * cm, 1.2 * cm, "SEMWEB – Laporan Analisis PLS-SEM")
+    canvas.drawString(2 * cm, 1.2 * cm, _txt_plain(getattr(doc, "footer_text", "")))
     canvas.drawRightString(canvas._pagesize[0] - 2 * cm, 1.2 * cm, f"Halaman {doc.page}")
     canvas.restoreState()
 
@@ -233,6 +268,7 @@ def write_pdf(report: Report) -> bytes:
         title=report.title,
         author="SEMWEB",
     )
+    doc.footer_text = f"SEMWEB – {report.title}"
 
     def frame(size) -> Frame:
         w, h = size
@@ -244,18 +280,40 @@ def write_pdf(report: Report) -> bytes:
             PageTemplate("lanskap", frames=[frame(LAND)], pagesize=LAND, onPage=_footer),
         ]
     )
-    flow = [
-        Paragraph(_txt(report.title), st["title"]),
-        Paragraph(_txt(report.subtitle), st["subtitle"]),
-        Spacer(1, 8),
-    ]
+    flow: list = []
+    if not (report.blocks and isinstance(report.blocks[0], Cover)):
+        flow = [
+            Paragraph(_txt(report.title), st["title"]),
+            Paragraph(_txt(report.subtitle), st["subtitle"]),
+            Spacer(1, 8),
+        ]
     pending: list = []  # judul yang harus satu halaman dengan blok berikutnya
     for block in report.blocks:
         if isinstance(block, Heading):
             pending.append(Paragraph(_txt(block.text), st["h1" if block.level == 1 else "h2"]))
             continue
+        if isinstance(block, BreakBlock):
+            flow += pending
+            pending = []
+            flow.append(PageBreak())
+            continue
+        if isinstance(block, Cover):
+            flow.append(Spacer(1, 4 * cm))
+            for text, style in block.lines:
+                flow.append(Paragraph(_txt(text), st.get(f"cover_{style}", st["cover_normal"])))
+            continue
         if isinstance(block, Para):
             items = [Paragraph(_txt(block.text), st["italic" if block.italic else "body"])]
+        elif isinstance(block, Numbered):
+            items = [
+                ListFlowable(
+                    [ListItem(Paragraph(_txt(i), st["body"]), leftIndent=16) for i in block.items],
+                    bulletType="1",
+                    bulletFontName="Vera",
+                    bulletFormat="%s.",
+                    leftIndent=16,
+                )
+            ]
         elif isinstance(block, Bullets):
             items = [
                 ListFlowable(

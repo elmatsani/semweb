@@ -69,7 +69,25 @@ class Figure:
     note: str | None = None
 
 
-Block = Heading | Para | Bullets | Table | Figure
+@dataclass
+class Numbered:
+    items: list[str]
+
+
+@dataclass
+class PageBreak:
+    pass
+
+
+@dataclass
+class Cover:
+    """Halaman judul: baris teks di tengah halaman, tiap baris punya gaya
+    ``label`` (huruf kapital kecil), ``title`` (besar, tebal), ``normal``, atau ``small``."""
+
+    lines: list[tuple[str, str]]
+
+
+Block = Heading | Para | Bullets | Numbered | Table | Figure | PageBreak | Cover
 
 
 @dataclass
@@ -169,6 +187,16 @@ def _summary(record: dict[str, Any]) -> list[Block]:
                 "reflektif diperlakukan sebagai common factor, sehingga korelasi antar konstruk "
                 "dikoreksi dengan reliabilitas rho_A. Koefisien jalur, R², dan outer loading "
                 "konstruk reflektif adalah nilai terkoreksi; konstruk formatif tidak dikoreksi."
+            )
+        )
+    if s.get("center_by"):
+        blocks.append(
+            Para(
+                f"Indikator dipusatkan per kelompok '{s['center_by']}' "
+                f"({res.get('n_groups') or '–'} kelompok): setiap nilai dikurangi rata-rata "
+                "kelompoknya sehingga hasil mencerminkan hubungan di dalam kelompok (setara efek "
+                "tetap kelompok). Bootstrapping diambil terstratifikasi per kelompok. Statistik "
+                "deskriptif tetap dihitung dari data asli."
             )
         )
     if boot:
@@ -737,6 +765,42 @@ def _inner(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
             )
         )
     return blocks
+
+
+def _pooled(record: dict[str, Any]) -> list[Block]:
+    """Perbandingan koefisien within (dipusatkan per kelompok) dengan model gabungan."""
+    pooled = record.get("pooled")
+    if not pooled:
+        return []
+    res = record["result"]
+    boot = record.get("bootstrap")
+    bp = {(p["from"], p["to"]): p.get("p") for p in (boot or {}).get("paths", [])}
+    rows = []
+    for p, q in zip(res["paths"], pooled["paths"], strict=False):
+        key = (p["from"], p["to"])
+        rows.append(
+            [
+                f"{p['from']} → {p['to']}",
+                num(p["coefficient"]),
+                pval(bp.get(key)) if boot else "–",
+                num(q["coefficient"]),
+                pval(q.get("p")) if pooled.get("bootstrapped") else "–",
+            ]
+        )
+    col = res["settings"].get("center_by")
+    return [
+        Heading("Perbandingan dengan model gabungan", 2),
+        Para(
+            f"Koefisien di dalam kelompok '{col}' dibandingkan dengan model gabungan (tanpa "
+            "pemusatan). Selisih yang besar menandakan sebagian hubungan terjadi antar "
+            "kelompok, bukan di dalam kelompok."
+        ),
+        Table(
+            ["Jalur", "β within", "p within", "β gabungan", "p gabungan"],
+            rows,
+            caption="Koefisien jalur within dan gabungan",
+        ),
+    ]
 
 
 def _f2_and_vif(res: dict[str, Any]) -> list[Block]:
@@ -1661,6 +1725,7 @@ def build_report(
         blocks.append(Heading("3. Evaluasi model pengukuran (outer model)"))
         blocks += _formative(res, boot)
     blocks += _inner(res, boot)
+    blocks += _pooled(record)
     blocks += _f2_and_vif(res)
     blocks += _model_fit(res)
     blocks += _moderation(res, boot, slope_pngs)

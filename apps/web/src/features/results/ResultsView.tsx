@@ -8,15 +8,16 @@ import { IPMATab } from './IPMATab'
 import { MGATab } from './MGATab'
 import { ModerationTab } from './ModerationTab'
 import { PredictTab } from './PredictTab'
+import { ModelReportTab } from './ModelReportTab'
 import { BootExtras, DescriptivesTab, ModelFitTab, ScoresTab } from './DataTabs'
 import { Messages } from '../../components/Messages'
 import { StepHeading } from '../../components/StepHeading'
 import { t } from '../../i18n'
 import { ModelDiagram, type DiagramValues } from '../model/diagram/ModelDiagram'
 import { pathKey, type Layout } from '../model/diagram/layout'
-import type { Matrix, ModelSpec } from '../../api/types'
+import type { Matrix, ModelReportInfo, ModelSpec } from '../../api/types'
 
-type Tab = 'diagram' | 'desc' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'corr' | 'scores' | 'inner' | 'fit' | 'moderation' | 'mediation' | 'predict' | 'ipma' | 'mga' | 'boot'
+type Tab = 'modelReport' | 'diagram' | 'desc' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'corr' | 'scores' | 'inner' | 'fit' | 'moderation' | 'mediation' | 'predict' | 'ipma' | 'mga' | 'boot'
 
 const cls = (bad: boolean) => (bad ? 'bad' : undefined)
 const below = (v: number | null | undefined, min: number) => v !== null && v !== undefined && v < min
@@ -36,9 +37,11 @@ type Props = {
   layout: Layout
   onLayout: (l: Layout) => void
   onAnalysis: (a: Analysis) => void
+  reportInfo: ModelReportInfo
+  onReportInfo: (i: ModelReportInfo) => void
 }
 
-export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
+export function ResultsView({ analysis, layout, onLayout, onAnalysis, reportInfo, onReportInfo }: Props) {
   const [tab, setTab] = useState<Tab>('diagram')
   const [busy, setBusy] = useState<'docx' | 'pdf' | null>(null)
   const [reportError, setReportError] = useState<string[]>([])
@@ -56,6 +59,7 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
   }
   const r = analysis.result
   const b = analysis.bootstrap
+  const pooled = analysis.pooled ?? null
   const tabs: Tab[] = [
     'diagram',
     ...((r.descriptives?.length ?? 0) > 0 ? (['desc'] as Tab[]) : []),
@@ -76,6 +80,7 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
     ...((r.interactions?.length ?? 0) === 0 && (r.higher_order?.length ?? 0) === 0 ? (['ipma'] as Tab[]) : []),
     ...((r.interactions?.length ?? 0) === 0 ? (['mga'] as Tab[]) : []),
     ...(b ? (['boot'] as Tab[]) : []),
+    'modelReport',
   ]
   const formative = useMemo(() => new Set(r.formative ?? []), [r])
   // Konstruk interaksi (moderasi) tidak dinilai reliabilitas/validitas diskriminannya.
@@ -137,6 +142,7 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
         {t('res.summary', { n: r.n, iter: r.iterations })}{' '}
         {r.converged ? t('res.converged') : t('res.notConverged')}
         {r.settings?.consistent && <> {t('res.plsc')}</>}
+        {r.settings?.center_by && <> {t('res.within', { col: r.settings.center_by, n: r.n_groups ?? '–' })}</>}
       </p>
       <Messages kind="error" items={reportError} />
       <Messages kind="warning" items={[...r.warnings, ...(b?.warnings ?? [])]} />
@@ -277,18 +283,25 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
                   <th>{t('res.path')}</th>
                   <th>{t('res.coefficient')}</th>
                   <th>f²</th>
+                  {pooled && <th>{t('res.pooled')}</th>}
+                  {pooled?.bootstrapped && <th>{t('res.pooledP')}</th>}
                 </tr>
               </thead>
               <tbody>
-                {r.paths.map((p) => (
-                  <tr key={`${p.from}->${p.to}`}>
-                    <td>
-                      {p.from} → {p.to}
-                    </td>
-                    <td>{fmt(p.coefficient)}</td>
-                    <td>{fmt(f2.get(pathKey(p.from, p.to)))}</td>
-                  </tr>
-                ))}
+                {r.paths.map((p) => {
+                  const q = pooled?.paths.find((x) => x.from === p.from && x.to === p.to)
+                  return (
+                    <tr key={`${p.from}->${p.to}`}>
+                      <td>
+                        {p.from} → {p.to}
+                      </td>
+                      <td>{fmt(p.coefficient)}</td>
+                      <td>{fmt(f2.get(pathKey(p.from, p.to)))}</td>
+                      {pooled && <td>{fmt(q?.coefficient)}</td>}
+                      {pooled?.bootstrapped && <td>{fmtP(q?.p ?? null)}</td>}
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -345,6 +358,10 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
       {tab === 'moderation' && <ModerationTab result={r} boot={b} />}
 
       {tab === 'mediation' && <MediationTab result={r} boot={b} />}
+
+      {tab === 'modelReport' && (
+        <ModelReportTab analysis={analysis} layout={layout} info={reportInfo} onInfo={onReportInfo} />
+      )}
 
       {tab === 'predict' && <PredictTab analysis={analysis} onAnalysis={onAnalysis} />}
 

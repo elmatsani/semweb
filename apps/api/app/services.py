@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
-from semweb_engine import ModelSpec, PLSSettings, prepare_data
+import pandas as pd
+from semweb_engine import ModelSpec, PLSSettings, bootstrap, estimate, prepare_data
 
 from .config import settings
 from .errors import ApiError
 from .schemas import BootstrapRequest, PLSRequest, SettingsInput
+from .serialize import _num
 from .storage import datasets
 
 
@@ -18,7 +21,7 @@ def prepare(req: PLSRequest):
     spec.validate(meta.columns)
     frame = datasets.load(req.dataset_id)
     eng = req.settings.to_engine()
-    prepared = prepare_data(frame, spec, eng.missing, eng.missing_value)
+    prepared = prepare_data(frame, spec, eng.missing, eng.missing_value, eng.center_by)
     return spec, meta, eng, prepared
 
 
@@ -48,5 +51,57 @@ def from_record(record: dict[str, Any]) -> tuple[ModelSpec, PLSSettings]:
         missing=res["settings"]["missing"],
         missing_value=res["settings"]["missing_value"],
         consistent=res["settings"].get("consistent", False),
+        center_by=res["settings"].get("center_by"),
     ).to_engine()
     return spec, eng
+
+
+def pooled_comparison(
+    frame: pd.DataFrame,
+    spec: ModelSpec,
+    eng: PLSSettings,
+    boot: BootstrapRequest | None = None,
+    on_progress=None,
+) -> dict[str, Any] | None:
+    """Estimasi gabungan (tanpa pemusatan per kelompok) sebagai pembanding analisis within.
+
+    Dengan ``boot`` jalur gabungan juga diuji dengan bootstrapping biasa (tidak terstratifikasi).
+    """
+    if not eng.center_by:
+        return None
+    plain = replace(eng, center_by=None)
+    prepared = prepare_data(frame, spec, plain.missing, plain.missing_value)
+    if boot is None:
+        res = estimate(prepared, spec, plain)
+        p_values: dict[tuple[str, str], float | None] = {}
+    else:
+        b = bootstrap(
+            prepared,
+            spec,
+            plain,
+            n=boot.n_boot,
+            seed=boot.seed,
+            ci=boot.ci,
+            on_progress=on_progress,
+            n_workers=settings.bootstrap_workers,
+        )
+        res = b.original
+        p_values = {
+            tuple(str(label).split(" -> ")): _num(row["p"]) for label, row in b.paths.iterrows()
+        }
+    return {
+        "n": res.n,
+        "paths": [
+            {
+                "from": p.source,
+                "to": p.target,
+                "coefficient": _num(res.path_coefficients.loc[p.source, p.target]),
+                "p": p_values.get((p.source, p.target)),
+            }
+            for p in spec.paths
+        ],
+        "r_squared": [
+            {"construct": str(c), "r2": _num(row["r2"])} for c, row in res.r_squared.iterrows()
+        ],
+        "bootstrapped": boot is not None,
+    }

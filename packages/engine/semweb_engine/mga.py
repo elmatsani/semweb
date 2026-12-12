@@ -34,7 +34,7 @@ import pandas as pd
 from scipy import stats
 
 from .bootstrap import bootstrap
-from .data import PreparedData, prepare_data
+from .data import PreparedData, group_labels, prepare_data
 from .errors import DataError, EstimationError, ModelError
 from .estimate import PLSResult, PLSSettings, _Structure, estimate, estimate_core
 from .model import ModelSpec
@@ -63,17 +63,6 @@ class MGAResult:
     # equal_mean, var_diff, var_lo, var_hi, p_var, equal_var, invariance ("full"/"partial"/"none").
     micom: pd.DataFrame
     warnings: list[str] = field(default_factory=list)
-
-
-def group_labels(values: pd.Series) -> pd.Series:
-    """Label kelompok sebagai teks; angka bulat ditulis tanpa ``.0``."""
-
-    def fmt(v: object) -> str:
-        if isinstance(v, float) and v.is_integer():
-            return str(int(v))
-        return str(v).strip()
-
-    return values.map(fmt)
 
 
 def split_groups(

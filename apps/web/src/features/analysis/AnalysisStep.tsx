@@ -22,7 +22,22 @@ export function AnalysisStep({ datasetId, spec, ready, onResult, settings, onSet
   const [errors, setErrors] = useState<string[]>([])
   const [notice, setNotice] = useState<string[]>([])
   const [job, setJob] = useState<Job | null>(null)
+  const [groupColsAll, setGroupCols] = useState<string[]>([])
+  // Kolom indikator (mis. skala Likert 1-4) tidak masuk akal sebagai kelompok.
+  const used = new Set(spec.constructs.flatMap((c) => c.indicators))
+  const groupCols = groupColsAll.filter((c) => !used.has(c) || c === settings.center_by)
   const alive = useRef(true)
+  useEffect(() => {
+    if (!datasetId) return
+    let live = true
+    api
+      .groupColumns(datasetId)
+      .then((cols) => live && setGroupCols(cols.map((c) => c.column)))
+      .catch(() => live && setGroupCols([]))
+    return () => {
+      live = false
+    }
+  }, [datasetId])
   useEffect(() => {
     alive.current = true
     return () => {
@@ -118,6 +133,25 @@ export function AnalysisStep({ datasetId, spec, ready, onResult, settings, onSet
           <strong>{t('run.consistent')}</strong> <span className="hint">{t('run.consistentHint')}</span>
         </span>
       </label>
+      {groupCols.length > 0 && (
+        <div className="form-grid">
+          <label>
+            {t('run.centerBy')}
+            <select
+              value={settings.center_by ?? ''}
+              onChange={(e) => setSettings({ ...settings, center_by: e.target.value || null })}
+            >
+              <option value="">{t('run.centerBy.none')}</option>
+              {groupCols.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {groupCols.length > 0 && <p className="hint small">{t('run.centerByHint')}</p>}
       <div className="row">
         <button className="primary" disabled={!ready || busy !== null} onClick={() => void run('pls')}>
           {busy === 'pls' ? t('run.running') : t('run.pls')}

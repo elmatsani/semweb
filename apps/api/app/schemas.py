@@ -34,6 +34,11 @@ class SettingsInput(BaseModel):
         default=None, description="Kode angka untuk nilai hilang, mis. -99."
     )
     consistent: bool = Field(default=False, description="Consistent PLS (PLSc).")
+    center_by: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Kolom kelompok untuk memusatkan indikator per kelompok (analisis within).",
+    )
 
     def to_engine(self) -> PLSSettings:
         return PLSSettings(
@@ -42,6 +47,7 @@ class SettingsInput(BaseModel):
             missing=self.missing,
             missing_value=self.missing_value,
             consistent=self.consistent,
+            center_by=self.center_by or None,
         )
 
 
@@ -71,3 +77,62 @@ class MGARequest(BaseModel):
     n_boot: int = Field(default=500, ge=10, description="Resampel bootstrap per kelompok.")
     n_perm: int = Field(default=500, ge=10, description="Jumlah permutasi.")
     seed: int = Field(default=1, ge=0)
+
+
+# ---------- Laporan Model (format OR TKPEKM) ----------
+
+_TEXT = 60_000
+
+
+class TeamMember(BaseModel):
+    role: str = Field(default="", max_length=100)
+    name: str = Field(default="", max_length=200)
+    affiliation: str = Field(default="", max_length=300)
+
+
+class ConstructInfo(BaseModel):
+    code: str = Field(max_length=100)
+    name: str = Field(default="", max_length=300)
+    layer: str = Field(default="", max_length=200)
+
+
+class HypothesisInfo(BaseModel):
+    model_config = {"populate_by_name": True}
+
+    label: str = Field(max_length=20)
+    from_: str = Field(alias="from", max_length=100)
+    to: str = Field(max_length=100)
+    sign: Literal["positif", "negatif"] = "positif"
+
+
+class ModelReportInfo(BaseModel):
+    """Isian pengguna untuk Laporan Model: identitas, nama konstruk, hipotesis, dan narasi."""
+
+    title: str = Field(default="", max_length=500)
+    program: str = Field(default="", max_length=500)
+    organization: str = Field(default="", max_length=500)
+    institution: str = Field(default="", max_length=300)
+    year: str = Field(default="", max_length=20)
+    city: str = Field(default="", max_length=100)
+    date: str = Field(default="", max_length=100)
+    team: list[TeamMember] = Field(default_factory=list, max_length=30)
+    constructs: list[ConstructInfo] = Field(default_factory=list, max_length=200)
+    hypotheses: list[HypothesisInfo] = Field(default_factory=list, max_length=300)
+    sections: dict[str, str] = Field(default_factory=dict)
+    include_appendix: bool = True
+
+    @model_validator(mode="after")
+    def _check_sections(self) -> ModelReportInfo:
+        from .report.model_report import SECTION_KEYS
+
+        unknown = sorted(set(self.sections) - SECTION_KEYS)
+        if unknown:
+            raise ValueError("Bagian laporan tidak dikenal: " + ", ".join(unknown))
+        if any(len(v) > _TEXT for v in self.sections.values()):
+            raise ValueError(f"Teks satu bagian maksimal {_TEXT:,} karakter.")
+        return self
+
+    def to_dict(self) -> dict[str, Any]:
+        data = self.model_dump()
+        data["hypotheses"] = [h.model_dump(by_alias=True) for h in self.hypotheses]
+        return data
