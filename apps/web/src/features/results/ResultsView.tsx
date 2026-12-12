@@ -8,7 +8,7 @@ import { IPMATab } from './IPMATab'
 import { MGATab } from './MGATab'
 import { ModerationTab } from './ModerationTab'
 import { PredictTab } from './PredictTab'
-import { DescriptivesTab, ModelFitTab, ScoresTab } from './DataTabs'
+import { BootExtras, DescriptivesTab, ModelFitTab, ScoresTab } from './DataTabs'
 import { Messages } from '../../components/Messages'
 import { StepHeading } from '../../components/StepHeading'
 import { t } from '../../i18n'
@@ -426,6 +426,7 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
               </div>
             </>
           )}
+          <BootExtras boot={b} htmt={htmt} />
         </>
       )}
     </section>

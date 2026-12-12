@@ -1,5 +1,5 @@
-import type { Descriptive, ModelFit, Scores } from '../../api/types'
-import { fmt } from '../../components/format'
+import type { BootstrapResult, Descriptive, Matrix, ModelFit, Scores } from '../../api/types'
+import { fmt, fmtP } from '../../components/format'
 import { t } from '../../i18n'
 
 const PREVIEW_ROWS = 20
@@ -129,6 +129,88 @@ export function ModelFitTab({ fit }: { fit: ModelFit }) {
         </table>
       </div>
       <p className="hint">{t('res.fit.note')}</p>
+    </>
+  )
+}
+
+/** Bootstrap R² dan interval kepercayaan HTMT (bagian dari tab Bootstrapping). */
+export function BootExtras({ boot, htmt }: { boot: BootstrapResult; htmt: Matrix }) {
+  const shown = (a: string, b: string) => {
+    const i = htmt.rows.indexOf(a)
+    const j = htmt.cols.indexOf(b)
+    return i >= 0 && j >= 0 && htmt.values[i][j] !== null
+  }
+  const pairs = (boot.htmt ?? []).filter((r) => shown(r.a, r.b))
+  const r2 = boot.r_squared ?? []
+  return (
+    <>
+      {r2.length > 0 && (
+        <>
+          <h3>{t('res.boot.r2')}</h3>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t('res.construct')}</th>
+                  <th>{t('res.boot.original')}</th>
+                  <th>{t('res.boot.mean')}</th>
+                  <th>SD</th>
+                  <th>t</th>
+                  <th>p</th>
+                  <th>{t('res.boot.ci')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r2.map((r) => (
+                  <tr key={r.construct}>
+                    <td>{r.construct}</td>
+                    <td>{fmt(r.original)}</td>
+                    <td>{fmt(r.mean)}</td>
+                    <td>{fmt(r.sd)}</td>
+                    <td>{fmt(r.t)}</td>
+                    <td>{fmtP(r.p)}</td>
+                    <td>
+                      [{fmt(r.ci_lower)}; {fmt(r.ci_upper)}]
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {pairs.length > 0 && (
+        <>
+          <h3>{t('res.boot.htmt')}</h3>
+          <p className="hint">{t('res.boot.htmtHint')}</p>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t('res.boot.pair')}</th>
+                  <th>HTMT</th>
+                  <th>{t('res.boot.mean')}</th>
+                  <th>{t('res.boot.ci')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pairs.map((r) => (
+                  <tr key={`${r.a}|${r.b}`}>
+                    <td>
+                      {r.a} – {r.b}
+                    </td>
+                    <td>{fmt(r.original)}</td>
+                    <td>{fmt(r.mean)}</td>
+                    <td className={r.ci_upper !== null && r.ci_upper >= 1 ? 'bad' : undefined}>
+                      [{fmt(r.ci_lower)}; {fmt(r.ci_upper)}]
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </>
   )
 }

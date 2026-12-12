@@ -215,6 +215,11 @@ def bootstrap_result(b: BootstrapResult) -> dict[str, Any]:
             }
             for label, row in b.indirect.iterrows()
         ],
+        "r_squared": [
+            {"construct": str(c), **{k: _num(v) for k, v in row.items()}}
+            for c, row in b.r_squared.iterrows()
+        ],
+        "htmt": _rows(b.htmt, " <-> ", ("a", "b")),
         "total_indirect": _rows(b.total_indirect, " -> ", ("from", "to")),
         "total_effects": _rows(b.total_effects, " -> ", ("from", "to")),
         "mediation": [

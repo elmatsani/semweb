@@ -105,6 +105,8 @@ export type BootstrapResult = {
   indirect?: (BootRow & { route: string; from: string; through: string[]; to: string })[]
   total_indirect?: (BootRow & { from: string; to: string })[]
   total_effects?: (BootRow & { from: string; to: string })[]
+  r_squared?: (BootRow & { construct: string })[]
+  htmt?: (BootRow & { a: string; b: string })[]
   mediation?: MediationRow[]
 }
 

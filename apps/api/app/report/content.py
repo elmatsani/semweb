@@ -441,7 +441,7 @@ def _matrix_table(m: dict[str, Any], caption: str, note: str, flag) -> Table:
     return Table(["", *m["cols"]], rows, caption=caption, note=note, flagged=flagged)
 
 
-def _discriminant(res: dict[str, Any]) -> list[Block]:
+def _discriminant(res: dict[str, Any], boot: dict[str, Any] | None = None) -> list[Block]:
     h = res["htmt"]
     pairs = []
     vals = h["values"]
@@ -488,6 +488,7 @@ def _discriminant(res: dict[str, Any]) -> list[Block]:
                 "bahkan dengan kriteria yang ketat."
             )
         )
+    blocks += _htmt_inference(res, boot)
     fl = res["fornell_larcker"]
     blocks.append(
         _matrix_table(
@@ -533,6 +534,77 @@ def _discriminant(res: dict[str, Any]) -> list[Block]:
                     "sehingga kriteria cross loading terpenuhi."
                 )
             )
+    return blocks
+
+
+def _htmt_inference(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
+    """Interval kepercayaan HTMT dari bootstrapping (Henseler et al., 2015)."""
+    if not boot or not boot.get("htmt"):
+        return []
+    h = res["htmt"]
+    names = h["rows"]
+
+    def shown(a: str, b: str) -> bool:
+        if a not in names or b not in names:
+            return False
+        i, j = names.index(a), names.index(b)
+        return h["values"][i][j] is not None  # pasangan HOC-dimensi sudah dikosongkan
+
+    items = [r for r in boot["htmt"] if shown(r["a"], r["b"])]
+    if not items:
+        return []
+    lo = (1 - boot["ci"]) / 2
+    rows = [
+        [
+            f"{r['a']} – {r['b']}",
+            num(r["original"]),
+            num(r["mean"]),
+            num(r["ci_lower"]),
+            num(r["ci_upper"]),
+        ]
+        for r in items
+    ]
+    flagged = {
+        (i, 4) for i, r in enumerate(items) if r["ci_upper"] is not None and r["ci_upper"] >= 1
+    }
+    blocks: list[Block] = [
+        Table(
+            [
+                "Pasangan konstruk",
+                "HTMT",
+                "Rata-rata bootstrap",
+                f"CI {num(lo * 100, 1)}%",
+                f"CI {num((1 - lo) * 100, 1)}%",
+            ],
+            rows,
+            caption="Interval kepercayaan HTMT (bootstrapping)",
+            note="Kriteria HTMT inference: batas atas CI < 1; kriteria lebih ketat: < 0,90. "
+            "Sel bertanda * tidak memenuhi kriteria.",
+            flagged=flagged,
+            col_weights=[2.2, 1, 1.2, 1, 1],
+        )
+    ]
+    over = [
+        f"{r['a']} – {r['b']}" for r in items if r["ci_upper"] is not None and r["ci_upper"] >= 1
+    ]
+    strict = [
+        f"{r['a']} – {r['b']}"
+        for r in items
+        if r["ci_upper"] is not None and HTMT_MAX <= r["ci_upper"] < 1
+    ]
+    if over:
+        text = (
+            f"Batas atas interval kepercayaan HTMT untuk {_join(over)} mencapai 1 atau lebih, "
+            "sehingga validitas diskriminan pasangan tersebut tidak dapat dipastikan."
+        )
+    else:
+        text = (
+            "Batas atas interval kepercayaan HTMT semua pasangan konstruk di bawah 1, sehingga "
+            "validitas diskriminan didukung secara statistik (Henseler et al., 2015)."
+        )
+        if strict:
+            text += f" Pasangan {_join(strict)} memiliki batas atas di atas 0,90."
+    blocks.append(Para(text))
     return blocks
 
 
@@ -628,13 +700,17 @@ def _inner(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
             )
 
     blocks.append(Heading("4.2 Koefisien determinasi (R²)", 2))
-    r2rows = [
-        [r["construct"], num(r["r2"]), num(r["r2_adj"]), _r2_label(r["r2"])]
-        for r in res["r_squared"]
-    ]
+    br2 = {r["construct"]: r for r in (boot or {}).get("r_squared") or []}
+    r2rows = []
+    for r in res["r_squared"]:
+        row = [r["construct"], num(r["r2"]), num(r["r2_adj"])]
+        if br2:
+            b = br2.get(r["construct"])
+            row += [num(b["t"]), pval(b["p"])] if b else ["–", "–"]
+        r2rows.append([*row, _r2_label(r["r2"])])
     blocks.append(
         Table(
-            ["Konstruk endogen", "R²", "R² adjusted", "Kategori"],
+            ["Konstruk endogen", "R²", "R² adjusted", *(["t", "p"] if br2 else []), "Kategori"],
             r2rows,
             caption="Tabel 7. R²",
             note="Kategori (Hair et al., 2022): 0,75 kuat; 0,50 sedang; 0,25 lemah.",
@@ -1580,7 +1656,7 @@ def build_report(
         blocks += _reliability(refl)
         blocks += _formative(res, boot)
         if len(refl["constructs"]) > 1:
-            blocks += _discriminant(refl)
+            blocks += _discriminant(refl, boot)
     else:
         blocks.append(Heading("3. Evaluasi model pengukuran (outer model)"))
         blocks += _formative(res, boot)

@@ -41,20 +41,24 @@ def test_docx_report_with_bootstrap(client, dataset_id, mobi_syntax):
     assert "bootstrapping dengan 50 resampel" in text
     # Tabel: konstruk, deskriptif, loading, reliabilitas, HTMT, Fornell-Larcker, cross loading,
     # jalur, R², korelasi variabel laten, VIF inner model, mediasi, efek total
-    assert len(doc.tables) == 14  # + model fit
+    assert len(doc.tables) == 15  # + model fit, CI HTMT bootstrap
+    assert "Interval kepercayaan HTMT" in text
+    htmt_ci = doc.tables[5]
+    assert htmt_ci.rows[0].cells[0].text == "Pasangan konstruk"
+    assert len(htmt_ci.rows) == 1 + 21  # 7 konstruk -> 21 pasangan
     assert "Kecocokan model (model fit)" in text
     desc = doc.tables[1]
     assert desc.rows[0].cells[-1].text == "Kurtosis"
     assert [row.cells[0].text for row in desc.rows[1:4]] == ["IMAG1", "IMAG2", "IMAG3"]
     assert "Statistik deskriptif indikator" in text
-    cross = doc.tables[6]
+    cross = doc.tables[7]
     assert len(cross.rows) == 1 + 24  # 24 indikator mobi
     assert "Korelasi antar variabel laten" in text
-    corr = doc.tables[9]
+    corr = doc.tables[10]
     assert corr.rows[1].cells[1].text == "1,000"
-    paths = doc.tables[7]
+    paths = doc.tables[8]
     assert "Analisis mediasi" in text
-    med = doc.tables[12]
+    med = doc.tables[13]
     assert med.rows[0].cells[-1].text == "Jenis mediasi"
     assert any(row.cells[0].text == "Image → Satisfaction → Loyalty" for row in med.rows)
     assert paths.rows[0].cells[-1].text == "Kesimpulan"

@@ -420,5 +420,9 @@
   "res.fit.saturated": "Model jenuh (saturated)",
   "res.fit.estimated": "Model estimasi (estimated)",
   "res.fit.hint": "Kecocokan model: SRMR < 0,08 dan NFI > 0,90 menandakan kecocokan baik (Henseler et al., 2016). d_ULS dan d_G dipakai untuk membandingkan model; makin kecil makin baik.",
-  "res.fit.note": "Model jenuh memakai korelasi semua konstruk; model estimasi hanya memakai jalur yang ada di model. PLS-SEM terutama ditujukan untuk prediksi, jadi model fit sebaiknya dibaca sebagai pelengkap."
+  "res.fit.note": "Model jenuh memakai korelasi semua konstruk; model estimasi hanya memakai jalur yang ada di model. PLS-SEM terutama ditujukan untuk prediksi, jadi model fit sebaiknya dibaca sebagai pelengkap.",
+  "res.boot.r2": "Bootstrapping R²",
+  "res.boot.htmt": "Interval kepercayaan HTMT",
+  "res.boot.pair": "Pasangan konstruk",
+  "res.boot.htmtHint": "Validitas diskriminan didukung bila batas atas interval di bawah 1 (Henseler et al., 2015); kriteria lebih ketat: di bawah 0,90."
 }

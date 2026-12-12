@@ -19,6 +19,7 @@ import pandas as pd
 from scipy import stats
 
 from .data import PreparedData, prepare_data
+from .discriminant import htmt_layout, htmt_values
 from .effects import MEDIATION_TYPES, indirect_routes, mediation_type, total_effects
 from .errors import EstimationError
 from .estimate import PLSResult, PLSSettings, _Structure, estimate, estimate_core
@@ -48,6 +49,9 @@ class BootstrapResult:
         default_factory=lambda: pd.DataFrame(columns=SUMMARY_COLUMNS)
     )
     mediation: pd.DataFrame = field(default_factory=pd.DataFrame)
+    # Ringkasan bootstrap R² (index = konstruk endogen) dan HTMT (index = "A <-> B").
+    r_squared: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=SUMMARY_COLUMNS))
+    htmt: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=SUMMARY_COLUMNS))
 
     @property
     def n_failed(self) -> int:
@@ -64,9 +68,16 @@ class BootstrapResult:
         return msgs
 
 
+_Chunk = tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]
+
+
 def _run_chunk(
-    raw: np.ndarray, st: _Structure, settings: PLSSettings, index: np.ndarray
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    raw: np.ndarray,
+    st: _Structure,
+    settings: PLSSettings,
+    index: np.ndarray,
+    htmt_plan: tuple[list[list[int]], list[bool], tuple[np.ndarray, np.ndarray]] | None = None,
+) -> _Chunk:
     path_pos = np.nonzero(st.inner)
     mask = st.outer_mask.astype(bool)
     m = index.shape[0]
@@ -75,6 +86,9 @@ def _run_chunk(
     paths = np.full((m, n_paths), np.nan)
     loads = np.full((m, p), np.nan)
     weights = np.full((m, p), np.nan)
+    r2 = np.full((m, len(st.endogenous)), np.nan)
+    n_pairs = len(htmt_plan[2][0]) if htmt_plan else 0
+    htmt = np.full((m, n_pairs), np.nan)
     ok = np.zeros(m, dtype=bool)
     for r in range(m):
         try:
@@ -84,8 +98,12 @@ def _run_chunk(
         paths[r] = core.paths[path_pos]
         loads[r] = core.loadings[mask]
         weights[r] = core.weights[mask]
+        r2[r] = core.r2
+        if htmt_plan:
+            blocks, formative, pairs = htmt_plan
+            htmt[r] = htmt_values(core.x, blocks, formative)[pairs]
         ok[r] = True
-    return paths, loads, weights, ok
+    return paths, loads, weights, ok, r2, htmt
 
 
 def _summary(
@@ -144,12 +162,13 @@ def bootstrap(
 
     chunk_size = max(1, min(50, -(-n // max(1, n_workers * 4))))
     chunks = [index[i : i + chunk_size] for i in range(0, n, chunk_size)]
-    results: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = [None] * len(chunks)  # type: ignore[list-item]
+    results: list[_Chunk] = [None] * len(chunks)  # type: ignore[list-item]
+    plan = _htmt_plan(original)
     done = 0
     if n_workers > 1 and len(chunks) > 1:
         with ProcessPoolExecutor(max_workers=n_workers) as pool:
             futures = {
-                pool.submit(_run_chunk, raw, st, settings, c): k for k, c in enumerate(chunks)
+                pool.submit(_run_chunk, raw, st, settings, c, plan): k for k, c in enumerate(chunks)
             }
             try:
                 for fut in as_completed(futures):
@@ -165,7 +184,7 @@ def bootstrap(
                 raise
     else:
         for k, c in enumerate(chunks):
-            results[k] = _run_chunk(raw, st, settings, c)
+            results[k] = _run_chunk(raw, st, settings, c, plan)
             done += len(c)
             if on_progress:
                 on_progress(done)
@@ -174,9 +193,11 @@ def bootstrap(
     loads = np.vstack([r[1] for r in results])
     weights = np.vstack([r[2] for r in results])
     ok = np.concatenate([r[3] for r in results])
+    r2 = np.vstack([r[4] for r in results])
+    htmt_s = np.vstack([r[5] for r in results])
     if ok.sum() < 2:
         raise EstimationError("Hampir semua resampel bootstrap gagal diestimasi.")
-    paths, loads, weights = paths[ok], loads[ok], weights[ok]
+    paths, loads, weights, r2, htmt_s = paths[ok], loads[ok], weights[ok], r2[ok], htmt_s[ok]
 
     path_pos = np.nonzero(st.inner)
     path_labels = [
@@ -197,9 +218,46 @@ def bootstrap(
         paths=_summary(original.core.paths[path_pos], paths, path_labels, ci),
         loadings=_summary(original.core.loadings[mask], loads, mm_labels, ci),
         weights=_summary(original.core.weights[mask], weights, mm_labels, ci),
-        samples={"paths": paths, "loadings": loads, "weights": weights},
+        r_squared=_summary(original.core.r2, r2, [st.constructs[j] for j in st.endogenous], ci),
+        htmt=_htmt_summary(original, plan, htmt_s, ci),
+        samples={
+            "paths": paths,
+            "loadings": loads,
+            "weights": weights,
+            "r_squared": r2,
+            "htmt": htmt_s,
+        },
         **effects,
     )
+
+
+def _htmt_plan(
+    original: PLSResult,
+) -> tuple[list[list[int]], list[bool], tuple[np.ndarray, np.ndarray]] | None:
+    """Rencana HTMT per resampel; None untuk model orde tinggi (skor dimensi berubah tiap
+    resampel sehingga HTMT konstruk orde tinggi tidak didefinisikan dari indikator)."""
+    if original.spec.higher_order:
+        return None
+    blocks, formative = htmt_layout(original)
+    # Konstruk interaksi (moderasi) tidak dinilai validitas diskriminannya.
+    inter = {i.name for i in original.spec.interactions}
+    formative = [f or c.name in inter for f, c in zip(formative, original.blocks, strict=True)]
+    k = len(blocks)
+    iu = np.triu_indices(k, k=1)
+    keep = [m for m in range(len(iu[0])) if not (formative[iu[0][m]] or formative[iu[1][m]])]
+    if not keep:
+        return None
+    return blocks, formative, (iu[0][keep], iu[1][keep])
+
+
+def _htmt_summary(original: PLSResult, plan, samples: np.ndarray, ci: float) -> pd.DataFrame:
+    if plan is None or samples.shape[1] == 0:
+        return pd.DataFrame(columns=SUMMARY_COLUMNS)
+    blocks, formative, pairs = plan
+    names = original.constructs
+    labels = [f"{names[i]} <-> {names[j]}" for i, j in zip(*pairs, strict=True)]
+    orig = htmt_values(original.core.x, blocks, formative)[pairs]
+    return _summary(orig, samples, labels, ci)
 
 
 def _excludes_zero(row: pd.Series) -> bool:

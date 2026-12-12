@@ -420,5 +420,9 @@
   "res.fit.saturated": "Saturated model",
   "res.fit.estimated": "Estimated model",
   "res.fit.hint": "Model fit: SRMR < 0.08 and NFI > 0.90 indicate good fit (Henseler et al., 2016). d_ULS and d_G are used to compare models; smaller is better.",
-  "res.fit.note": "The saturated model uses the correlations between all constructs; the estimated model uses only the paths in the model. PLS-SEM is mainly prediction-oriented, so read model fit as a complement."
+  "res.fit.note": "The saturated model uses the correlations between all constructs; the estimated model uses only the paths in the model. PLS-SEM is mainly prediction-oriented, so read model fit as a complement.",
+  "res.boot.r2": "Bootstrapped R²",
+  "res.boot.htmt": "HTMT confidence intervals",
+  "res.boot.pair": "Construct pair",
+  "res.boot.htmtHint": "Discriminant validity is supported when the upper bound of the interval is below 1 (Henseler et al., 2015); stricter criterion: below 0.90."
 }

@@ -91,3 +91,47 @@ def test_bootstrap_plsc_runs_and_differs():
     a = plsc.paths.loc["Image -> Expectation", "original"]
     b = plain.paths.loc["Image -> Expectation", "original"]
     assert abs(a) > abs(b)
+
+
+def test_htmt_and_r2_bootstrap(mobi):
+    """HTMT dan R² per resampel sama dengan estimasi ulang pada data resampel itu."""
+    from semweb_engine import estimate
+
+    fx, df = mobi
+    spec = parse_syntax(fx["syntax"])
+    res = bootstrap(df, spec, n=20, seed=11)
+    orig = res.original
+    # Nilai asli sama dengan hasil estimasi.
+    for label, row in res.htmt.iterrows():
+        a, b = label.split(" <-> ")
+        assert row["original"] == pytest.approx(orig.htmt.loc[a, b], abs=1e-12)
+        assert row["ci_lower"] <= row["ci_upper"]
+    k = len(orig.constructs)
+    assert len(res.htmt) == k * (k - 1) // 2
+    assert list(res.r_squared.index) == list(orig.r_squared.index)
+    assert np.allclose(res.r_squared["original"], orig.r_squared["r2"])
+    # Resampel pertama dihitung ulang secara mandiri.
+    rng = np.random.default_rng(11)
+    idx = rng.integers(0, len(df), size=(20, len(df)))[0]
+    again = estimate(df.iloc[idx].reset_index(drop=True), spec)
+    first = {
+        f"{a} <-> {b}": again.htmt.loc[a, b]
+        for i, a in enumerate(orig.constructs)
+        for b in orig.constructs[i + 1 :]
+    }
+    assert np.allclose(res.samples["htmt"][0], [first[label] for label in res.htmt.index])
+    assert np.allclose(res.samples["r_squared"][0], again.r_squared["r2"])
+    assert res.htmt["sd"].gt(0).all() and res.r_squared["sd"].gt(0).all()
+
+
+def test_htmt_bootstrap_skips_formative_and_hoc(mobi):
+    fx, df = mobi
+    spec = parse_syntax(fx["syntax"].replace("Image =~", "Image <~"))
+    res = bootstrap(df, spec, n=5, seed=1)
+    assert not any("Image" in label for label in res.htmt.index)
+    hoc = parse_syntax(
+        "A =~ IMAG1 + IMAG2 + IMAG3\nB =~ CUEX1 + CUEX2 + CUEX3\nH =~ A + B\n"
+        "Loy =~ CUSL1 + CUSL2 + CUSL3\nLoy ~ H"
+    )
+    res = bootstrap(df, hoc, n=5, seed=1)
+    assert res.htmt.empty and len(res.r_squared) == 1
