@@ -13,6 +13,7 @@ from semweb_engine import (
     MGAResult,
     PLSResult,
     PredictResult,
+    describe,
 )
 
 
@@ -82,6 +83,8 @@ def pls_result(r: PLSResult) -> dict[str, Any]:
         "fornell_larcker": matrix(r.fornell_larcker),
         "cross_loadings": matrix(r.cross_loadings),
         "construct_correlations": matrix(r.construct_correlations),
+        "descriptives": _descriptives(r),
+        "scores": _scores(r),
         "paths": paths,
         "r_squared": r2,
         "formative": r.formative,
@@ -120,6 +123,28 @@ def pls_result(r: PLSResult) -> dict[str, Any]:
             }
             for label, row in r.specific_indirect_effects.iterrows()
         ],
+    }
+
+
+def _descriptives(r: PLSResult) -> list[dict[str, Any]]:
+    """Statistik deskriptif indikator model dari data asli (sebelum penanganan nilai hilang)."""
+    raw = r.data.raw if r.data.raw is not None else r.data.frame
+    cols = [c for c in dict.fromkeys(r.spec.indicators) if c in raw.columns]
+    out = []
+    for ind, row in describe(raw[cols]).iterrows():
+        item: dict[str, Any] = {"indicator": str(ind)}
+        for k, v in row.items():
+            item[k] = int(v) if k in ("n", "missing") else _num(v)
+        out.append(item)
+    return out
+
+
+def _scores(r: PLSResult) -> dict[str, Any]:
+    """Skor variabel laten (terstandardisasi), satu baris per observasi yang dianalisis."""
+    s = r.scores
+    return {
+        "cols": [str(c) for c in s.columns],
+        "values": [[_num(v) for v in row] for row in s.to_numpy()],
     }
 
 

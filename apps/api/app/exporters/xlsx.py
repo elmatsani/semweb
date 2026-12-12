@@ -16,6 +16,10 @@ NUM_FMT = "0.000"
 P_FMT = "0.000"
 HEADER_FILL = PatternFill("solid", fgColor="DCE6F1")
 BOLD = Font(bold=True)
+SKEW_NOTE = (
+    "Skewness dan excess kurtosis antara -1 dan +1 menunjukkan distribusi mendekati normal; "
+    "PLS-SEM tidak mensyaratkan normalitas."
+)
 
 
 def _table(
@@ -88,6 +92,42 @@ def build_workbook(record: dict[str, Any]) -> bytes:
     for w in res["warnings"] + (boot["warnings"] if boot else []):
         ws.append(["Peringatan", w])
 
+    desc = res.get("descriptives")
+    if desc:
+        ws = wb.create_sheet("Deskriptif")
+        _table(
+            ws,
+            "Statistik deskriptif indikator (data asli)",
+            [
+                "Indikator",
+                "N",
+                "Hilang",
+                "Rata-rata",
+                "Median",
+                "Min",
+                "Maks",
+                "SD",
+                "Kemencengan (skewness)",
+                "Keruncingan (excess kurtosis)",
+            ],
+            [
+                [
+                    d["indicator"],
+                    d["n"],
+                    d["missing"],
+                    d["mean"],
+                    d["median"],
+                    d["min"],
+                    d["max"],
+                    d["sd"],
+                    d["skewness"],
+                    d["kurtosis"],
+                ]
+                for d in desc
+            ],
+            SKEW_NOTE,
+        )
+
     ws = wb.create_sheet("Outer model")
     _table(
         ws,
@@ -142,6 +182,10 @@ def build_workbook(record: dict[str, Any]) -> bytes:
     ws = wb.create_sheet("Cross loading")
     h, rows = _matrix_rows(res["cross_loadings"])
     _table(ws, "Cross loading", h, rows)
+
+    ws = wb.create_sheet("Korelasi konstruk")
+    h, rows = _matrix_rows(res["construct_correlations"])
+    _table(ws, "Korelasi antar variabel laten", h, rows)
 
     ws = wb.create_sheet("Inner model")
     _table(
@@ -369,9 +413,30 @@ def build_workbook(record: dict[str, Any]) -> bytes:
     if mga:
         _mga_sheet(wb.create_sheet("Multigrup"), mga)
 
+    scores = res.get("scores")
+    if scores:
+        _scores_sheet(wb.create_sheet("Skor variabel laten"), scores)
+
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+def _scores_sheet(ws: Worksheet, scores: dict[str, Any]) -> None:
+    ws.append(["Skor variabel laten (terstandardisasi)"])
+    ws.cell(row=1, column=1).font = Font(bold=True, size=12)
+    ws.append(["Satu baris per observasi yang dianalisis, urut seperti data."])
+    ws.append([])
+    ws.append(["Observasi", *scores["cols"]])
+    for cell in ws[ws.max_row]:
+        cell.font = BOLD
+        cell.fill = HEADER_FILL
+    for i, row in enumerate(scores["values"], start=1):
+        ws.append([i, *row])
+        for cell in ws[ws.max_row][1:]:
+            cell.number_format = NUM_FMT
+    for i, name in enumerate(["Observasi", *scores["cols"]], start=1):
+        ws.column_dimensions[get_column_letter(i)].width = min(max(10, len(name) + 2), 45)
 
 
 def _mga_sheet(ws: Worksheet, m: dict[str, Any]) -> None:

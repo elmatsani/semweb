@@ -85,7 +85,17 @@ def test_bootstrap_and_xlsx(client, dataset_id, mobi_syntax):
         "Bootstrap loading",
         "Mediasi",
         "Efek total",
+        "Deskriptif",
+        "Korelasi konstruk",
+        "Skor variabel laten",
     } <= set(wb.sheetnames)
+    res = body["result"]
+    scores = wb["Skor variabel laten"]
+    assert scores.max_row == 4 + res["n"]
+    assert [c.value for c in scores[4]] == ["Observasi", *res["constructs"]]
+    assert len(res["scores"]["values"]) == res["n"]
+    d = {x["indicator"]: x for x in res["descriptives"]}
+    assert d["CUEX1"]["n"] == res["n"] and d["CUEX1"]["missing"] == 0
     med = {m["route"]: m for m in boot["mediation"]}
     assert med["Image -> Satisfaction -> Loyalty"]["direct"] is not None
     assert med["Expectation -> Satisfaction -> Loyalty"]["direct"] is None

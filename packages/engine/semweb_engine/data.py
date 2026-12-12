@@ -22,6 +22,9 @@ class PreparedData:
     n_original: int
     missing_counts: dict[str, int] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    # Data indikator asli (sudah berupa angka, kode hilang -> NaN) sebelum penanganan nilai hilang;
+    # dipakai untuk statistik deskriptif indikator.
+    raw: pd.DataFrame | None = field(default=None, repr=False)
 
     @property
     def n(self) -> int:
@@ -59,6 +62,7 @@ def prepare_data(
 
     if missing_value is not None:
         frame = frame.mask(frame == missing_value)
+    raw = frame.copy()
 
     n_original = len(frame)
     missing_counts = {c: int(v) for c, v in frame.isna().sum().items() if v > 0}
@@ -100,7 +104,7 @@ def prepare_data(
         )
 
     frame = frame.reset_index(drop=True)
-    return PreparedData(frame, n_original, missing_counts, warnings)
+    return PreparedData(frame, n_original, missing_counts, warnings, raw)
 
 
 def describe(data: pd.DataFrame) -> pd.DataFrame:

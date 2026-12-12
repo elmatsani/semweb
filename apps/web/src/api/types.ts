@@ -64,6 +64,10 @@ export type PLSResult = {
   fornell_larcker: Matrix
   cross_loadings: Matrix
   construct_correlations: Matrix
+  /** Statistik deskriptif indikator (analisis lama mungkin belum punya). */
+  descriptives?: Descriptive[]
+  /** Skor variabel laten terstandardisasi, satu baris per observasi. */
+  scores?: Scores
   paths: { from: string; to: string; coefficient: number }[]
   r_squared: { construct: string; r2: number; r2_adj: number }[]
   formative?: string[]
@@ -279,3 +283,18 @@ export type SimpleSlope = {
   intercept_mean: number
   intercept_high: number
 }
+
+export type Descriptive = {
+  indicator: string
+  n: number
+  missing: number
+  mean: number | null
+  sd: number | null
+  min: number | null
+  median: number | null
+  max: number | null
+  skewness: number | null
+  kurtosis: number | null
+}
+
+export type Scores = { cols: string[]; values: (number | null)[][] }
