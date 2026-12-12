@@ -414,5 +414,11 @@
   "res.corr.hint": "Pearson correlations between the latent variable (construct) scores.",
   "res.scores.hint": "Standardized scores of each construct for every analyzed observation. Showing {shown} of {n} rows; download the CSV or Excel file for all of them.",
   "res.scores.csv": "Download scores (CSV)",
-  "res.scores.obs": "Observation"
+  "res.scores.obs": "Observation",
+  "res.tab.fit": "Model fit",
+  "res.fit.measure": "Measure",
+  "res.fit.saturated": "Saturated model",
+  "res.fit.estimated": "Estimated model",
+  "res.fit.hint": "Model fit: SRMR < 0.08 and NFI > 0.90 indicate good fit (Henseler et al., 2016). d_ULS and d_G are used to compare models; smaller is better.",
+  "res.fit.note": "The saturated model uses the correlations between all constructs; the estimated model uses only the paths in the model. PLS-SEM is mainly prediction-oriented, so read model fit as a complement."
 }

@@ -21,6 +21,7 @@ from .bootstrap import BootstrapResult, bootstrap
 from .data import PreparedData, describe, prepare_data
 from .errors import DataError, EstimationError, ModelError, SemwebError, SyntaxModelError
 from .estimate import PLSResult, PLSSettings, estimate
+from .fit import ModelFit, model_fit
 from .ipma import IPMAResult, ipma
 from .mga import MGAResult, mga
 from .model import Construct, ModelSpec, Path, parse_syntax
@@ -37,6 +38,7 @@ __all__ = [
     "IPMAResult",
     "EstimationError",
     "ModelError",
+    "ModelFit",
     "ModelSpec",
     "PLSResult",
     "PLSSettings",
@@ -51,6 +53,7 @@ __all__ = [
     "estimate",
     "ipma",
     "mga",
+    "model_fit",
     "parse_syntax",
     "predict_pls",
     "prepare_data",

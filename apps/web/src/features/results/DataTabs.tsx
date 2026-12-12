@@ -1,4 +1,4 @@
-import type { Descriptive, Scores } from '../../api/types'
+import type { Descriptive, ModelFit, Scores } from '../../api/types'
 import { fmt } from '../../components/format'
 import { t } from '../../i18n'
 
@@ -95,6 +95,40 @@ export function ScoresTab({ scores }: { scores: Scores }) {
           </tbody>
         </table>
       </div>
+    </>
+  )
+}
+
+const FIT_LABELS = { srmr: 'SRMR', d_uls: 'd_ULS', d_g: 'd_G', chi2: 'Chi²', nfi: 'NFI' } as const
+
+/** SRMR, d_ULS, d_G, Chi², NFI untuk model jenuh dan model estimasi. */
+export function ModelFitTab({ fit }: { fit: ModelFit }) {
+  const bad = (m: keyof typeof FIT_LABELS, v: number | null) =>
+    v !== null && ((m === 'srmr' && v >= 0.08) || (m === 'nfi' && v < 0.9))
+  return (
+    <>
+      <p className="hint">{t('res.fit.hint')}</p>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>{t('res.fit.measure')}</th>
+              <th>{t('res.fit.saturated')}</th>
+              <th>{t('res.fit.estimated')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {fit.measures.map((m) => (
+              <tr key={m.measure}>
+                <th scope="row">{FIT_LABELS[m.measure]}</th>
+                <td className={bad(m.measure, m.saturated) ? 'bad' : undefined}>{fmt(m.saturated)}</td>
+                <td className={bad(m.measure, m.estimated) ? 'bad' : undefined}>{fmt(m.estimated)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="hint">{t('res.fit.note')}</p>
     </>
   )
 }

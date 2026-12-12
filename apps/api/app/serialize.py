@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+import numpy as np
 import pandas as pd
 from semweb_engine import (
     BlindfoldResult,
@@ -14,6 +15,7 @@ from semweb_engine import (
     PLSResult,
     PredictResult,
     describe,
+    model_fit,
 )
 
 
@@ -85,6 +87,7 @@ def pls_result(r: PLSResult) -> dict[str, Any]:
         "construct_correlations": matrix(r.construct_correlations),
         "descriptives": _descriptives(r),
         "scores": _scores(r),
+        "model_fit": _model_fit(r),
         "paths": paths,
         "r_squared": r2,
         "formative": r.formative,
@@ -137,6 +140,25 @@ def _descriptives(r: PLSResult) -> list[dict[str, Any]]:
             item[k] = int(v) if k in ("n", "missing") else _num(v)
         out.append(item)
     return out
+
+
+def _model_fit(r: PLSResult) -> dict[str, Any] | None:
+    """SRMR, d_ULS, d_G, Chi², NFI (model jenuh dan estimasi); None bila belum didukung."""
+    try:
+        f = model_fit(r)
+    except (ValueError, np.linalg.LinAlgError):
+        return None
+    return {
+        "measures": [
+            {
+                "measure": m,
+                "saturated": _num(f.table.loc[m, "saturated"]),
+                "estimated": _num(f.table.loc[m, "estimated"]),
+            }
+            for m in f.table.index
+        ],
+        "warnings": f.warnings,
+    }
 
 
 def _scores(r: PLSResult) -> dict[str, Any]:
