@@ -19,6 +19,7 @@ dependencies = [
   "celery[redis]>=5.4",
   "semweb-engine",
   "anthropic>=2.20,<3",
+  "openai>=3.60,<4",
 ]
 
 [project.optional-dependencies]

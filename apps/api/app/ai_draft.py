@@ -1,4 +1,4 @@
-"""Draf narasi Laporan Model oleh AI (Claude API).
+"""Draf narasi Laporan Model oleh AI (Claude API atau OpenAI API).
 
 Yang dikirim ke AI hanya ringkasan hasil statistik (koefisien, p, R², kualitas pengukuran,
 IPMA) beserta isian pengguna (identitas, nama konstruk, hipotesis, dan teks bagian lain).
@@ -33,6 +33,7 @@ log = logging.getLogger(__name__)
 _SECTIONS = {s.key: s for s in SECTIONS}
 _slots = threading.BoundedSemaphore(4)
 _client: anthropic.Anthropic | None = None
+_openai_client = None
 
 SYSTEM = """Anda membantu peneliti BRIN menyusun Laporan Model berformat Panduan OR TKPEKM \
 (Organisasi Riset Tata Kelola Pemerintahan, Ekonomi, dan Kesejahteraan Masyarakat). \
@@ -58,8 +59,43 @@ sebagai baris berawalan "|" dengan baris pertama sebagai judul kolom. Jangan mem
 tebal, miring, atau tanda ** dan _."""
 
 
+DEFAULT_MODELS = {"anthropic": "claude-opus-5-5", "openai": "gpt-6.3-astra"}
+
+
+def provider() -> str | None:
+    """Penyedia AI yang dipakai, atau None bila tidak ada kunci yang cocok.
+
+    ``auto`` memilih dari kunci yang diisi. Kunci OpenAI (``sk-...`` tanpa ``sk-ant-``) yang
+    tertulis di SEMWEB_ANTHROPIC_API_KEY tetap dikenali sebagai OpenAI.
+    """
+    choice = settings.ai_provider
+    ant, oai = settings.anthropic_api_key, settings.openai_api_key
+    if choice == "anthropic":
+        return "anthropic" if ant else None
+    if choice == "openai":
+        return "openai" if (oai or _looks_openai(ant)) else None
+    if ant and not _looks_openai(ant):
+        return "anthropic"
+    if oai or _looks_openai(ant):
+        return "openai"
+    return None
+
+
+def _looks_openai(key: str) -> bool:
+    return key.startswith("sk-") and not key.startswith("sk-ant-")
+
+
+def _openai_key() -> str:
+    return settings.openai_api_key or settings.anthropic_api_key
+
+
+def model_name() -> str | None:
+    p = provider()
+    return (settings.ai_model or DEFAULT_MODELS[p]) if p else None
+
+
 def enabled() -> bool:
-    return bool(settings.anthropic_api_key)
+    return provider() is not None
 
 
 def _get_client() -> anthropic.Anthropic:
@@ -67,6 +103,15 @@ def _get_client() -> anthropic.Anthropic:
     if _client is None:
         _client = anthropic.Anthropic(api_key=settings.anthropic_api_key, max_retries=2)
     return _client
+
+
+def _get_openai():
+    global _openai_client
+    if _openai_client is None:
+        import openai
+
+        _openai_client = openai.OpenAI(api_key=_openai_key(), max_retries=2)
+    return _openai_client
 
 
 def _plain(blocks: list[Block]) -> str:
@@ -183,25 +228,40 @@ def draft_section(
         raise ApiError(
             503,
             "ai_tidak_aktif",
-            "Draf AI belum diaktifkan di server ini. Admin perlu mengisi SEMWEB_ANTHROPIC_API_KEY.",
+            "Draf AI belum diaktifkan di server ini. Admin perlu mengisi SEMWEB_OPENAI_API_KEY "
+            "atau SEMWEB_ANTHROPIC_API_KEY.",
         )
     if key not in _SECTIONS:
         raise ApiError(422, "bagian_tidak_dikenal", f"Bagian laporan tidak dikenal: {key}.")
     if not _slots.acquire(blocking=False):
         raise ApiError(429, "server_sibuk", "Sedang banyak permintaan draf AI. Coba lagi sebentar.")
+    prompt = build_prompt(record, info, key, instruction)
+    try:
+        if provider() == "openai":
+            text, model, warnings = _call_openai(prompt)
+        else:
+            text, model, warnings = _call_anthropic(prompt)
+    finally:
+        _slots.release()
+    if not text:
+        raise ApiError(502, "ai_gagal", "AI tidak menghasilkan teks. Coba lagi.")
+    return {"section": key, "text": text, "model": model, "warnings": warnings}
+
+
+def _call_anthropic(prompt: str) -> tuple[str, str, list[str]]:
     try:
         response = _get_client().beta.messages.create(
-            model=settings.ai_model,
+            model=model_name(),
             max_tokens=16000,
             system=SYSTEM,
             thinking={"type": "adaptive"},
             output_config={"effort": settings.ai_effort},
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
-            messages=[{"role": "user", "content": build_prompt(record, info, key, instruction)}],
+            messages=[{"role": "user", "content": prompt}],
         )
     except anthropic.AuthenticationError as exc:
-        log.warning("Kunci API AI ditolak: %s", exc)
+        log.warning("Kunci API Anthropic ditolak: %s", exc)
         raise ApiError(502, "ai_gagal", "Kunci API AI di server ditolak. Hubungi admin.") from exc
     except anthropic.RateLimitError as exc:
         raise ApiError(429, "ai_sibuk", "Layanan AI sedang sibuk. Coba lagi nanti.") from exc
@@ -210,15 +270,50 @@ def draft_section(
         raise ApiError(502, "ai_gagal", "Layanan AI mengembalikan galat. Coba lagi.") from exc
     except anthropic.APIConnectionError as exc:
         raise ApiError(502, "ai_gagal", "Server SEMWEB tidak bisa menghubungi layanan AI.") from exc
-    finally:
-        _slots.release()
-
     if response.stop_reason == "refusal":
         raise ApiError(422, "ai_menolak", "AI tidak bersedia menulis bagian ini. Tulis manual.")
     text = "\n".join(b.text for b in response.content if b.type == "text").strip()
-    if not text:
-        raise ApiError(502, "ai_gagal", "AI tidak menghasilkan teks. Coba lagi.")
     warnings = []
     if response.stop_reason == "max_tokens":
         warnings.append("Draf terpotong karena terlalu panjang; periksa bagian akhirnya.")
-    return {"section": key, "text": text, "model": response.model, "warnings": warnings}
+    return text, response.model, warnings
+
+
+def _call_openai(prompt: str) -> tuple[str, str, list[str]]:
+    import openai
+
+    params: dict[str, Any] = {
+        "model": model_name(),
+        "instructions": SYSTEM,
+        "input": prompt,
+        "max_output_tokens": 16000,
+        "store": False,
+    }
+    if settings.ai_effort:
+        params["reasoning"] = {"effort": settings.ai_effort}
+    client = _get_openai()
+    try:
+        try:
+            response = client.responses.create(**params)
+        except openai.BadRequestError as exc:
+            # Model tanpa penalaran menolak parameter reasoning: ulangi tanpa parameter itu.
+            if "reasoning" not in params or "reasoning" not in str(exc).lower():
+                raise
+            params.pop("reasoning")
+            response = client.responses.create(**params)
+    except openai.AuthenticationError as exc:
+        log.warning("Kunci API OpenAI ditolak: %s", exc)
+        raise ApiError(502, "ai_gagal", "Kunci API AI di server ditolak. Hubungi admin.") from exc
+    except openai.RateLimitError as exc:
+        raise ApiError(
+            429, "ai_sibuk", "Layanan AI sedang sibuk atau kuota habis. Coba lagi nanti."
+        ) from exc
+    except openai.APIStatusError as exc:
+        log.warning("Draf AI gagal (%s): %s", exc.status_code, exc)
+        raise ApiError(502, "ai_gagal", "Layanan AI mengembalikan galat. Coba lagi.") from exc
+    except openai.APIConnectionError as exc:
+        raise ApiError(502, "ai_gagal", "Server SEMWEB tidak bisa menghubungi layanan AI.") from exc
+    warnings = []
+    if getattr(response, "status", None) == "incomplete":
+        warnings.append("Draf terpotong karena terlalu panjang; periksa bagian akhirnya.")
+    return (response.output_text or "").strip(), response.model, warnings

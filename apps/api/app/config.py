@@ -88,16 +88,25 @@ class Settings:
     # Antrean bootstrap Celery. Kosong = antrean di dalam proses API (pengembangan/uji).
     redis_url: str = field(default_factory=lambda: os.environ.get("SEMWEB_REDIS_URL", ""))
     database_url: str = field(default_factory=lambda: os.environ.get("SEMWEB_DATABASE_URL", ""))
-    # Draf narasi Laporan Model oleh AI (Claude API). Kosong = fitur dimatikan.
+    # Draf narasi Laporan Model oleh AI: Claude (Anthropic) atau OpenAI. Tanpa kunci = mati.
     anthropic_api_key: str = field(
         default_factory=lambda: (
             os.environ.get("SEMWEB_ANTHROPIC_API_KEY", "").strip()
             or os.environ.get("ANTHROPIC_API_KEY", "").strip()
         )
     )
-    ai_model: str = field(
-        default_factory=lambda: os.environ.get("SEMWEB_AI_MODEL", "").strip() or "claude-opus-5-5"
+    openai_api_key: str = field(
+        default_factory=lambda: (
+            os.environ.get("SEMWEB_OPENAI_API_KEY", "").strip()
+            or os.environ.get("OPENAI_API_KEY", "").strip()
+        )
     )
+    # auto (pilih dari kunci yang diisi), anthropic, atau openai.
+    ai_provider: str = field(
+        default_factory=lambda: os.environ.get("SEMWEB_AI_PROVIDER", "").strip().lower() or "auto"
+    )
+    # Kosong = model bawaan penyedia (lihat ai_draft.DEFAULT_MODELS).
+    ai_model: str = field(default_factory=lambda: os.environ.get("SEMWEB_AI_MODEL", "").strip())
     # low, medium, high, xhigh, max
     ai_effort: str = field(
         default_factory=lambda: os.environ.get("SEMWEB_AI_EFFORT", "").strip() or "medium"
