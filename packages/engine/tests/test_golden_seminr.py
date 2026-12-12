@@ -22,8 +22,9 @@ def _run(golden):
 
 
 def _reflective(fx, frame: pd.DataFrame, cols: bool = False) -> pd.DataFrame:
-    """Buang konstruk formatif: ukuran reliabilitas/HTMT/FL hanya berlaku untuk reflektif."""
-    keep = [c for c in frame.index if c not in fx.get("formative", [])]
+    """Buang konstruk formatif dan interaksi: reliabilitas/HTMT/FL hanya untuk reflektif."""
+    skip = set(fx.get("formative", [])) | {c for c in frame.index if "*" in c}
+    keep = [c for c in frame.index if c not in skip]
     frame = frame.loc[keep]
     return frame[keep] if cols else frame
 
@@ -60,7 +61,7 @@ def test_reliability(golden):
         columns={"alpha": "alpha", "rhoC": "rho_c", "AVE": "ave", "rhoA": "rho_a"}
     )
     _assert_close(r.reliability, _reflective(fx, ref))
-    for c in fx.get("formative", []):
+    for c in [*fx.get("formative", []), *r.interaction_constructs]:
         assert r.reliability.loc[c].isna().all()
 
 
@@ -95,7 +96,11 @@ def test_f_squared(golden):
     fx, r = _run(golden)
     ref = ref_frame(fx["f_square"])
     for _, row in r.f_squared.iterrows():
-        assert row["f2"] == pytest.approx(ref.loc[row["from"], row["to"]], abs=TOL)
+        expected = ref.loc[row["from"], row["to"]]
+        if np.isnan(expected):
+            assert np.isnan(row["f2"])
+        else:
+            assert row["f2"] == pytest.approx(expected, abs=TOL)
 
 
 def test_outer_vif(golden):

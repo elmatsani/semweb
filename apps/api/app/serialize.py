@@ -24,7 +24,7 @@ def matrix(df: pd.DataFrame) -> dict[str, Any]:
 
 def pls_result(r: PLSResult) -> dict[str, Any]:
     outer = []
-    for c in r.spec.constructs:
+    for c in r.spec.constructs:  # tanpa indikator buatan konstruk interaksi
         for ind in c.indicators:
             outer.append(
                 {
@@ -77,6 +77,14 @@ def pls_result(r: PLSResult) -> dict[str, Any]:
         "paths": paths,
         "r_squared": r2,
         "formative": r.formative,
+        "interactions": [
+            {"name": i.name, "iv": i.iv, "moderator": i.moderator, "method": i.method}
+            for i in r.spec.interactions
+        ],
+        "simple_slopes": [
+            {k: (_num(v) if isinstance(v, float) else v) for k, v in row.items()}
+            for row in r.simple_slopes.to_dict("records")
+        ],
         "f_squared": [
             {"from": row["from"], "to": row["to"], "f2": _num(row["f2"])}
             for _, row in r.f_squared.iterrows()

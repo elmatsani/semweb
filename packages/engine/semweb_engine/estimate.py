@@ -50,17 +50,25 @@ class _Structure:
     antecedents: dict[int, list[int]]
     # Konstruk formatif (Mode B): indeks konstruk -> indeks indikatornya
     mode_b: dict[int, list[int]] = field(default_factory=dict)
+    # Jumlah indikator data; sisanya indikator buatan konstruk interaksi.
+    n_base: int = 0
+    # Rencana kolom interaksi: (metode, indeks iv, indeks moderator, indeks indikator iv,
+    # indeks indikator moderator) dengan indeks konstruk/indikator di struktur ini.
+    plans: list[tuple[str, int, int, list[int], list[int]]] = field(default_factory=list)
+    # Model tahap pertama (tanpa interaksi) untuk metode dua tahap.
+    first_stage: _Structure | None = None
 
     @classmethod
     def from_spec(cls, spec: ModelSpec) -> _Structure:
         constructs = spec.construct_names
-        indicators = spec.indicators
+        blocks = spec.blocks
+        indicators = [i for b in blocks for i in b.indicators]
         idx = {c: i for i, c in enumerate(constructs)}
         mask = np.zeros((len(indicators), len(constructs)))
         row = 0
-        for j, c in enumerate(spec.constructs):
-            for _ in c.indicators:
-                mask[row, j] = 1.0
+        for b in blocks:
+            for _ in b.indicators:
+                mask[row, idx[b.name]] = 1.0
                 row += 1
         inner = np.zeros((len(constructs), len(constructs)))
         for p in spec.paths:
@@ -72,7 +80,57 @@ class _Structure:
             for j, c in enumerate(spec.constructs)
             if c.mode == "formative"
         }
-        return cls(constructs, indicators, mask, inner, endo, ante, mode_b)
+        plans = []
+        first = None
+        for it in spec.interactions:
+            iv, mod = spec.construct(it.iv), spec.construct(it.moderator)
+            plans.append(
+                (
+                    it.method,
+                    idx[it.iv],
+                    idx[it.moderator],
+                    [indicators.index(i) for i in iv.indicators],
+                    [indicators.index(i) for i in mod.indicators],
+                )
+            )
+        if any(p[0] == "two_stage" for p in plans):
+            names = {i.name for i in spec.interactions}
+            base = ModelSpec(spec.constructs, [p for p in spec.paths if p.source not in names])
+            first = cls.from_spec(base)
+        return cls(
+            constructs,
+            indicators,
+            mask,
+            inner,
+            endo,
+            ante,
+            mode_b,
+            len(spec.indicators),
+            plans,
+            first,
+        )
+
+    @property
+    def base_indicators(self) -> list[str]:
+        return self.indicators[: self.n_base]
+
+    def augment(self, raw: np.ndarray, settings: PLSSettings) -> np.ndarray:
+        """Tambahkan kolom indikator interaksi ke data mentah (urutan = ``self.indicators``)."""
+        if not self.plans:
+            return raw
+        extra = []
+        first: CoreResult | None = None
+        for method, iv, mod, iv_items, mod_items in self.plans:
+            if method == "two_stage":
+                if first is None:
+                    assert self.first_stage is not None
+                    first = estimate_core(raw, self.first_stage, settings)
+                extra.append((first.scores[:, iv] * first.scores[:, mod])[:, None])
+            else:
+                z = _standardize(raw[:, iv_items + mod_items])
+                a, b = z[:, : len(iv_items)], z[:, len(iv_items) :]
+                extra.append((a[:, :, None] * b[:, None, :]).reshape(len(raw), -1))
+        return np.hstack([raw, *extra])
 
 
 @dataclass
@@ -138,7 +196,12 @@ def _inner_weights(st: _Structure, scores: np.ndarray, scheme: Weighting) -> np.
 
 
 def estimate_core(raw: np.ndarray, st: _Structure, settings: PLSSettings) -> CoreResult:
-    """Estimasi PLS pada matriks data mentah ``raw`` (n x p, urutan kolom = st.indicators)."""
+    """Estimasi PLS pada matriks data mentah ``raw`` (n x p, urutan kolom = st.base_indicators).
+
+    Kolom indikator interaksi (moderasi) dibuat di sini, sehingga bootstrap juga menghitung
+    ulang tahap pertama/hasil kali indikator pada setiap resampel.
+    """
+    raw = st.augment(raw, settings)
     n = raw.shape[0]
     x = _standardize(raw)
     w = st.outer_mask.copy()
@@ -167,6 +230,14 @@ def estimate_core(raw: np.ndarray, st: _Structure, settings: PLSSettings) -> Cor
             break
 
     scores = x @ w
+    if st.plans:
+        # Penyesuaian SD skor konstruk interaksi (Henseler & Chin, 2010), seperti seminr:
+        # skor dikalikan rata-rata SD indikator interaksi (mentah) berbobot |loading|.
+        pre = np.abs((x.T @ (scores - scores.mean(axis=0)) / (n - 1)) * st.outer_mask)
+        sd_raw = raw.std(axis=0, ddof=1)
+        for j in range(len(st.constructs) - len(st.plans), len(st.constructs)):
+            col = pre[:, j]
+            scores[:, j] *= float(sd_raw @ col / col.sum())
     sc = scores - scores.mean(axis=0)
     loadings = (x.T @ sc / (n - 1)) * st.outer_mask
 
@@ -179,7 +250,8 @@ def estimate_core(raw: np.ndarray, st: _Structure, settings: PLSSettings) -> Cor
         xa = scores[:, a]
         beta = _solve(xa.T @ xa, xa.T @ scores[:, j])
         paths[a, j] = beta
-        r2[m] = float(beta @ cor[a, j])
+        # R² dari matriks korelasi (tidak bergantung skala skor, mis. skor interaksi)
+        r2[m] = float(cor[a, j] @ _solve(cor[np.ix_(a, a)], cor[a, j]))
 
     return CoreResult(w, loadings, paths, r2, scores, x, it, converged, diff)
 
@@ -222,7 +294,13 @@ class PLSResult:
 
     @property
     def indicators(self) -> list[str]:
+        """Semua indikator, termasuk indikator buatan konstruk interaksi."""
         return self._st.indicators
+
+    @property
+    def blocks(self) -> list:
+        """Blok pengukuran termasuk konstruk interaksi (lihat :attr:`ModelSpec.blocks`)."""
+        return self.spec.blocks
 
     @property
     def n(self) -> int:
@@ -340,6 +418,11 @@ class PLSResult:
     def formative(self) -> list[str]:
         return [c.name for c in self.spec.constructs if c.mode == "formative"]
 
+    @property
+    def interaction_constructs(self) -> list[str]:
+        """Nama konstruk interaksi (moderasi); tidak dinilai reliabilitas/validitasnya."""
+        return [i.name for i in self.spec.interactions]
+
     @cached_property
     def outer_vif(self) -> pd.Series:
         """VIF tiap indikator terhadap indikator lain dalam blok yang sama.
@@ -348,7 +431,7 @@ class PLSResult:
         """
         x = self.core.x
         out = {}
-        for c in self.spec.constructs:
+        for c in self.blocks:
             idx = [self.indicators.index(i) for i in c.indicators]
             out.update(zip(c.indicators, _vifs(x[:, idx]), strict=True))
         return pd.Series(out, name="vif")
@@ -376,31 +459,79 @@ class PLSResult:
         diestimasi), R²_tanpa dihitung dari skor konstruk model penuh.
         """
         r2 = dict(zip(self.r_squared.index, self.r_squared["r2"], strict=True))
-        raw = self.data.frame[self.indicators].to_numpy(dtype=float)
+        raw = self.data.frame[self._st.base_indicators].to_numpy(dtype=float)
         idx = {c: i for i, c in enumerate(self.constructs)}
         rows = []
+        moderated = {
+            (end, q.target)
+            for it in self.spec.interactions
+            for q in self.spec.paths
+            if q.source == it.name
+            for end in (it.iv, it.moderator)
+        }
         for p in self.spec.paths:
             dv = p.target
+            if (p.source, dv) in moderated:
+                # Seperti seminr: f² efek utama dalam model moderasi tidak didefinisikan.
+                rows.append({"from": p.source, "to": dv, "f2": float("nan")})
+                continue
             with_r2 = r2[dv]
             others = [a for a in self.spec.antecedents(dv) if a != p.source]
             without_r2: float
             if not others:
                 without_r2 = 0.0
             else:
-                reduced = ModelSpec(self.spec.constructs, [q for q in self.spec.paths if q != p])
-                st = _Structure.from_spec(reduced)
-                isolated = any(
-                    st.inner[i].sum() + st.inner[:, i].sum() == 0 for i in range(len(st.constructs))
+                paths = [q for q in self.spec.paths if q != p]
+                linked = {q.source for q in paths} | {q.target for q in paths}
+                # Seperti seminr: konstruk yang tidak lagi punya jalur ikut dikeluarkan.
+                reduced = ModelSpec(
+                    [c for c in self.spec.constructs if c.name in linked],
+                    paths,
+                    [i for i in self.spec.interactions if i.name in linked],
                 )
-                if isolated:
+                st = _Structure.from_spec(reduced)
+                cols = [self._st.base_indicators.index(i) for i in st.base_indicators]
+                try:
+                    core = estimate_core(raw[:, cols], st, self.settings)
+                    without_r2 = float(core.r2[st.endogenous.index(st.constructs.index(dv))])
+                except EstimationError:
                     sc = self.core.scores
                     without_r2 = _r2(sc[:, [idx[a] for a in others]], sc[:, idx[dv]])
-                else:
-                    core = estimate_core(raw, st, self.settings)
-                    without_r2 = float(core.r2[st.endogenous.index(st.constructs.index(dv))])
             f2 = (with_r2 - without_r2) / (1 - with_r2) if with_r2 < 1 else float("nan")
             rows.append({"from": p.source, "to": dv, "f2": f2})
         return pd.DataFrame(rows, columns=["from", "to", "f2"])
+
+    @cached_property
+    def simple_slopes(self) -> pd.DataFrame:
+        """Analisis simple slope tiap efek moderasi (seperti ``seminr::slope_analysis``).
+
+        Untuk moderator pada -1 SD, rata-rata, dan +1 SD (skor baku), garis prediksi
+        Y = (b_iv + b_int·m)·X + b_mod·m. Kolom: interaction, iv, moderator, target,
+        b_iv, b_mod, b_int, lalu slope_low/mean/high dan intercept_low/mean/high.
+        """
+        b = self.path_coefficients
+        rows = []
+        for it in self.spec.interactions:
+            for p in self.spec.paths:
+                if p.source != it.name:
+                    continue
+                y = p.target
+                b_iv, b_mod, b_int = b.loc[it.iv, y], b.loc[it.moderator, y], b.loc[it.name, y]
+                row = {
+                    "interaction": it.name,
+                    "iv": it.iv,
+                    "moderator": it.moderator,
+                    "target": y,
+                    "method": it.method,
+                    "b_iv": float(b_iv),
+                    "b_mod": float(b_mod),
+                    "b_int": float(b_int),
+                }
+                for label, m in (("low", -1.0), ("mean", 0.0), ("high", 1.0)):
+                    row[f"slope_{label}"] = float(b_iv + b_int * m)
+                    row[f"intercept_{label}"] = float(b_mod * m)
+                rows.append(row)
+        return pd.DataFrame(rows)
 
     @cached_property
     def reliability(self) -> pd.DataFrame:
@@ -439,6 +570,6 @@ def estimate(
         else prepare_data(data, spec, settings.missing, settings.missing_value)
     )
     st = _Structure.from_spec(spec)
-    raw = prepared.frame[st.indicators].to_numpy(dtype=float)
+    raw = prepared.frame[st.base_indicators].to_numpy(dtype=float)
     core = estimate_core(raw, st, settings)
     return PLSResult(spec, settings, prepared, core, st)

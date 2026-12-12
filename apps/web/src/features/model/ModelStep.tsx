@@ -5,7 +5,8 @@ import { Messages } from '../../components/Messages'
 import { t } from '../../i18n'
 import { ModeSelect, ModelDiagram } from './diagram/ModelDiagram'
 import type { Layout } from './diagram/layout'
-import { specToSyntax } from './syntax'
+import { ModerationPanel } from './ModerationPanel'
+import { pruneInteractions, renameConstruct, specToSyntax } from './syntax'
 
 type Props = {
   columns: string[]
@@ -25,7 +26,8 @@ Loyalitas ~ Kepuasan`
 
 type Mode = 'diagram' | 'form' | 'syntax'
 
-export function ModelStep({ columns, datasetId, spec, onChange, onValidity, layout, onLayout }: Props) {
+export function ModelStep({ columns, datasetId, spec, onChange: setSpec, onValidity, layout, onLayout }: Props) {
+  const onChange = (s: ModelSpec) => setSpec(pruneInteractions(s))
   const [mode, setMode] = useState<Mode>('diagram')
   const [text, setText] = useState('')
   const [syntaxErrors, setSyntaxErrors] = useState<string[]>([])
@@ -54,15 +56,9 @@ export function ModelStep({ columns, datasetId, spec, onChange, onValidity, layo
 
   function update(idx: number, patch: Partial<ConstructSpec>) {
     const old = spec.constructs[idx]
-    const constructs = spec.constructs.map((c, i) => (i === idx ? { ...c, ...patch } : c))
-    let paths = spec.paths
-    if (patch.name !== undefined && patch.name !== old.name) {
-      paths = paths.map((p) => ({
-        from: p.from === old.name ? patch.name! : p.from,
-        to: p.to === old.name ? patch.name! : p.to,
-      }))
-    }
-    onChange({ constructs, paths })
+    let next: ModelSpec = spec
+    if (patch.name !== undefined && patch.name !== old.name) next = renameConstruct(spec, old.name, patch.name)
+    onChange({ ...next, constructs: next.constructs.map((c, i) => (i === idx ? { ...c, ...patch } : c)) })
   }
 
   function addConstruct() {
@@ -75,6 +71,7 @@ export function ModelStep({ columns, datasetId, spec, onChange, onValidity, layo
   function removeConstruct(idx: number) {
     const name = spec.constructs[idx].name
     onChange({
+      ...spec,
       constructs: spec.constructs.filter((_, i) => i !== idx),
       paths: spec.paths.filter((p) => p.from !== name && p.to !== name),
     })
@@ -217,6 +214,8 @@ export function ModelStep({ columns, datasetId, spec, onChange, onValidity, layo
           <Messages kind="error" items={syntaxErrors} />
         </>
       )}
+
+      {spec.constructs.length > 1 && <ModerationPanel spec={spec} onChange={onChange} />}
 
       {spec.constructs.length > 0 &&
         (problems.length ? (

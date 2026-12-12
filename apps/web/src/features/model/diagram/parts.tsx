@@ -17,6 +17,8 @@ export type ConstructData = {
   sub?: string
   readOnly?: boolean
   dropTarget?: boolean
+  /** Konstruk interaksi (moderasi): digambar dengan garis putus-putus. */
+  interaction?: boolean
 }
 export type IndicatorData = { label: string; warn?: boolean }
 export type ConstructNode = Node<ConstructData, 'construct'>
@@ -29,7 +31,12 @@ export type FloatEdge = Edge<FloatData, 'float'>
 export function ConstructView({ id, data, selected }: NodeProps<ConstructNode>) {
   const connection = useConnection()
   const connecting = connection.inProgress && connection.fromNode.id !== id
-  const cls = ['construct-node', selected && 'selected', data.dropTarget && 'drop'].filter(Boolean)
+  const cls = [
+    'construct-node',
+    selected && 'selected',
+    data.dropTarget && 'drop',
+    data.interaction && 'interaction',
+  ].filter(Boolean)
   return (
     <div className={cls.join(' ')} title={data.readOnly ? undefined : t('diagram.constructTip')}>
       {/* Saat menarik jalur, seluruh elips menjadi target agar mudah dilepas. */}

@@ -273,6 +273,41 @@ def build_workbook(record: dict[str, Any]) -> bytes:
             [[r["from"], r["to"], *[r[k] for k in keys]] for r in boot["total_effects"]],
         )
 
+    slopes = res.get("simple_slopes") or []
+    if slopes:
+        ws = wb.create_sheet("Moderasi")
+        bp = {(p["from"], p["to"]): p for p in boot["paths"]} if boot else {}
+        f2m = {(f["from"], f["to"]): f["f2"] for f in res.get("f_squared", [])}
+        _table(
+            ws,
+            "Efek moderasi dan simple slope",
+            [
+                "Efek interaksi",
+                "Metode",
+                "Koefisien interaksi",
+                "f²",
+                "p (bootstrap)",
+                "Slope -1 SD",
+                "Slope rata-rata",
+                "Slope +1 SD",
+            ],
+            [
+                [
+                    f"{sl['interaction']} -> {sl['target']}",
+                    "Dua tahap" if sl["method"] == "two_stage" else "Product indicator",
+                    sl["b_int"],
+                    f2m.get((sl["interaction"], sl["target"])),
+                    (bp.get((sl["interaction"], sl["target"])) or {}).get("p"),
+                    sl["slope_low"],
+                    sl["slope_mean"],
+                    sl["slope_high"],
+                ]
+                for sl in slopes
+            ],
+            "Slope = pengaruh X terhadap Y pada moderator -1 SD, rata-rata, dan +1 SD. "
+            "f² moderasi: 0,005 kecil; 0,01 sedang; 0,025 besar (Kenny, 2018).",
+        )
+
     pred = record.get("predict")
     if pred:
         ws = wb.create_sheet("Prediksi")

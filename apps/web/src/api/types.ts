@@ -23,7 +23,10 @@ export type Dataset = {
 
 export type ConstructSpec = { name: string; mode: 'reflective' | 'formative'; indicators: string[] }
 export type PathSpec = { from: string; to: string }
-export type ModelSpec = { constructs: ConstructSpec[]; paths: PathSpec[] }
+export type InteractionMethod = 'two_stage' | 'product_indicator'
+/** Efek moderasi: moderator memoderasi pengaruh iv. Nama konstruknya `iv*moderator`. */
+export type InteractionSpec = { iv: string; moderator: string; method: InteractionMethod }
+export type ModelSpec = { constructs: ConstructSpec[]; paths: PathSpec[]; interactions?: InteractionSpec[] }
 
 export type AnalysisSettings = {
   weighting: 'path' | 'factor' | 'centroid'
@@ -63,6 +66,8 @@ export type PLSResult = {
   formative?: string[]
   f_squared?: { from: string; to: string; f2: number | null }[]
   inner_vif?: { from: string; to: string; vif: number | null }[]
+  interactions?: { name: string; iv: string; moderator: string; method: InteractionMethod }[]
+  simple_slopes?: SimpleSlope[]
   total_effects?: { from: string; to: string; direct: number | null; indirect: number | null; total: number | null }[]
   indirect_effects?: { route: string; from: string; through: string[]; to: string; effect: number | null }[]
 }
@@ -169,4 +174,21 @@ export type Job = {
   cancel_requested: boolean
   /** Jumlah pekerjaan lain yang antre di depan (hanya saat status queued). */
   queue_position: number | null
+}
+
+export type SimpleSlope = {
+  interaction: string
+  iv: string
+  moderator: string
+  target: string
+  method: InteractionMethod
+  b_iv: number
+  b_mod: number
+  b_int: number
+  slope_low: number
+  slope_mean: number
+  slope_high: number
+  intercept_low: number
+  intercept_mean: number
+  intercept_high: number
 }

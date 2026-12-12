@@ -62,6 +62,8 @@ def test_blindfolding_properties(golden):
 
     fx, df = golden
     spec = parse_syntax(fx["syntax"])
+    if spec.interactions:
+        pytest.skip("blindfolding belum untuk model moderasi")
     settings = PLSSettings(missing_value=fx["missing_value"])
     bf = blindfolding(df, spec, settings)
     r2 = estimate(df, spec, settings).r_squared["r2"]

@@ -1,0 +1,178 @@
+{
+  "name": "mobi_moderation_two_stage",
+  "seminr_version": "2.6.0",
+  "syntax": "Image =~ IMAG1 + IMAG2 + IMAG3 + IMAG4 + IMAG5\nExpectation =~ CUEX1 + CUEX2 + CUEX3\nValue =~ PERV1 + PERV2\nSatisfaction =~ CUSA1 + CUSA2 + CUSA3\nSatisfaction ~ Image + Expectation + Value + Image*Expectation\n",
+  "missing_value": null,
+  "iterations": 5,
+  "outer_weights": {
+    "rows": ["IMAG1", "IMAG2", "IMAG3", "IMAG4", "IMAG5", "CUEX1", "CUEX2", "CUEX3", "PERV1", "PERV2", "CUSA1", "CUSA2", "CUSA3", "Image*Expectation_intxn"],
+    "cols": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "values": [
+      [0.331557002535047, 0, 0, 0, 0],
+      [0.25341975269317, 0, 0, 0, 0],
+      [0.199541112424745, 0, 0, 0, 0],
+      [0.330974065358195, 0, 0, 0, 0],
+      [0.310502906906286, 0, 0, 0, 0],
+      [0, 0.505781557442305, 0, 0, 0],
+      [0, 0.498695592062774, 0, 0, 0],
+      [0, 0.4361247416064, 0, 0, 0],
+      [0, 0, 0.476810050159052, 0, 0],
+      [0, 0, 0.606428099997825, 0, 0],
+      [0, 0, 0, 0, 0.388091518401179],
+      [0, 0, 0, 0, 0.373720948085796],
+      [0, 0, 0, 0, 0.438571157389886],
+      [0, 0, 0, 1, 0]
+    ]
+  },
+  "outer_loadings": {
+    "rows": ["IMAG1", "IMAG2", "IMAG3", "IMAG4", "IMAG5", "CUEX1", "CUEX2", "CUEX3", "PERV1", "PERV2", "CUSA1", "CUSA2", "CUSA3", "Image*Expectation_intxn"],
+    "cols": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "values": [
+      [0.763198107155365, 0, 0, 0, 0],
+      [0.59885740210612, 0, 0, -0, 0],
+      [0.561343491209903, 0, 0, -0, 0],
+      [0.769160721041681, 0, 0, -0, 0],
+      [0.736259364987256, 0, 0, -0, 0],
+      [0, 0.761485546011425, 0, -0, 0],
+      [0, 0.710225089178743, 0, -0, 0],
+      [0, 0.597692605703988, 0, -0, 0],
+      [0, 0, 0.901399606802506, 0, 0],
+      [0, 0, 0.940265809366671, -0, 0],
+      [0, 0, 0, -0, 0.804481152895409],
+      [0, 0, 0, -0, 0.842770876603523],
+      [0, 0, 0, -0, 0.850093651947303],
+      [-0, -0, -0, 1.25484681985115, -0]
+    ]
+  },
+  "path_coef": {
+    "rows": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "cols": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "values": [
+      [0, 0, 0, 0, 0.44815417637573],
+      [0, 0, 0, 0, 0.168475120598775],
+      [0, 0, 0, 0, 0.316338741148846],
+      [0, 0, 0, 0, -0.0431336608683876],
+      [0, 0, 0, 0, 0]
+    ]
+  },
+  "r_squared": {
+    "rows": ["Rsq", "AdjRsq"],
+    "cols": "Satisfaction",
+    "values": [
+      [0.593503065829678],
+      [0.586866381190162]
+    ]
+  },
+  "reliability": {
+    "rows": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "cols": ["alpha", "rhoC", "AVE", "rhoA"],
+    "values": [
+      [0.722834595427083, 0.818325125731279, 0.477978824254268, 0.745288395503323],
+      [0.451902555978063, 0.733178096296537, 0.480505454998832, 0.461643671781007],
+      [0.823631979352573, 0.917897188802235, 0.848310521703837, 0.85753006324724],
+      [1, 1, 1, 1],
+      [0.779195021918597, 0.87146339339706, 0.693370630965367, 0.783860253932729]
+    ]
+  },
+  "htmt": {
+    "rows": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "cols": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "values": [
+      [null, null, null, null, null],
+      [0.88803042750925, null, null, null, null],
+      [0.651659392487802, 0.588628982316289, null, null, null],
+      [0.0519583276468636, 0.077373090150231, 0.0208260806503849, null, null],
+      [0.910100923782741, 0.865108193553153, 0.740808927759395, 0.0817201626026125, null]
+    ]
+  },
+  "fornell_larcker": {
+    "rows": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "cols": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "values": [
+      [0.69136012631209, null, null, null, null],
+      [0.505734059580869, 0.693185007771253, null, null, null],
+      [0.510782719795622, 0.358244880531231, 0.921037741736915, null, null],
+      [-0.0111384758598886, -0.0536245580762205, -0.0110625086240553, 1, null],
+      [0.695541028307504, 0.511351176251735, 0.606202270556422, -0.0716517955853327, 0.832688795988854]
+    ]
+  },
+  "construct_scores_head": {
+    "rows": ["1", "2", "3", "4", "5"],
+    "cols": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "values": [
+      [-1.95469350917106, -0.624211881898165, -2.19657365571462, 0.716374075707377, -1.36694690759693],
+      [1.59469715392434, 1.76813343883146, 1.85458524476865, 2.316028457703, 1.4126773232627],
+      [-0.947215274134404, -0.416813341921186, 0.21197050469893, -0.108888514572553, -0.102648934555807],
+      [0.577711493117286, 0.00292590209146115, -0.883105988680883, -0.502018028838893, 1.91473389281747],
+      [0.917458024917457, 0.517253403620445, -0.335567741990977, -0.0292125004587527, 0.989255619092848]
+    ]
+  },
+  "formative": [],
+  "f_square": {
+    "rows": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "cols": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "values": [
+      [0, 0, 0, 0, null],
+      [0, 0, 0, 0, null],
+      [0, 0, 0, 0, 0.174155830717168],
+      [0, 0, 0, 0, 0.00713349882626814],
+      [0, 0, 0, 0, 0]
+    ]
+  },
+  "vif_items": {
+    "Image": {
+      "IMAG1": 1.46840074157899,
+      "IMAG2": 1.22511896724264,
+      "IMAG3": 1.25876515500919,
+      "IMAG4": 1.51040340151145,
+      "IMAG5": 1.40314478976676
+    },
+    "Expectation": {
+      "CUEX1": 1.16077200450283,
+      "CUEX2": 1.12060419838461,
+      "CUEX3": 1.04961624016727
+    },
+    "Value": {
+      "PERV1": 1.96158254047704,
+      "PERV2": 1.96158254047704
+    },
+    "Image*Expectation": {
+      "Image*Expectation_intxn": 1
+    },
+    "Satisfaction": {
+      "CUSA1": 1.50500417008445,
+      "CUSA2": 1.76197723191477,
+      "CUSA3": 1.64446280215093
+    }
+  },
+  "vif_antecedents": {
+    "Satisfaction": {
+      "Image": 1.61438665417859,
+      "Expectation": 1.37270405327442,
+      "Value": 1.37801130650872,
+      "Image*Expectation": 1.00323075052312
+    }
+  },
+  "total_effects": {
+    "rows": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "cols": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "values": [
+      [0, 0, 0, 0, 0.44815417637573],
+      [0, 0, 0, 0, 0.168475120598775],
+      [0, 0, 0, 0, 0.316338741148846],
+      [0, 0, 0, 0, -0.0431336608683876],
+      [0, 0, 0, 0, 0]
+    ]
+  },
+  "total_indirect_effects": {
+    "rows": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "cols": ["Image", "Expectation", "Value", "Image*Expectation", "Satisfaction"],
+    "values": [
+      [0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0]
+    ]
+  }
+}

@@ -56,7 +56,9 @@ make_fixture <- function(name, data, mm, sm, syntax, missing_value = NA, nboot =
     total_indirect_effects = mat_to_list(unclass(s$total_indirect_effects))
   )
 
-  write.csv(data[, unique(c(model$mmVariables))], file.path(out_dir, paste0(name, ".csv")),
+  data_vars <- unique(c(model$mmVariables))
+  data_vars <- data_vars[data_vars %in% names(data)]  # tanpa indikator buatan interaksi
+  write.csv(data[, data_vars], file.path(out_dir, paste0(name, ".csv")),
             row.names = FALSE)
   write_json(result, file.path(out_dir, paste0(name, ".json")),
              digits = NA, auto_unbox = TRUE, pretty = TRUE, na = "null")
@@ -207,3 +209,28 @@ write_json(list(DA = pred_fixture(predict_DA, "DA", 321), EA = pred_fixture(pred
            file.path(out_dir, "mobi_ecsi_predict.json"),
            digits = NA, auto_unbox = TRUE, pretty = TRUE)
 cat("Fixture ditulis: mobi_ecsi_predict\n")
+
+# 6. Moderasi (mobi): Expectation memoderasi Image -> Satisfaction, dua metode.
+for (m in c("two_stage", "product_indicator")) {
+  method_fn <- if (m == "two_stage") two_stage else product_indicator
+  mod_mm <- constructs(
+    composite("Image",        multi_items("IMAG", 1:5)),
+    composite("Expectation",  multi_items("CUEX", 1:3)),
+    composite("Value",        multi_items("PERV", 1:2)),
+    composite("Satisfaction", multi_items("CUSA", 1:3)),
+    interaction_term(iv = "Image", moderator = "Expectation", method = method_fn)
+  )
+  mod_sm <- relationships(
+    paths(from = c("Image", "Expectation", "Value", "Image*Expectation"), to = "Satisfaction")
+  )
+  mod_syntax <- paste(
+    "Image =~ IMAG1 + IMAG2 + IMAG3 + IMAG4 + IMAG5",
+    "Expectation =~ CUEX1 + CUEX2 + CUEX3",
+    "Value =~ PERV1 + PERV2",
+    "Satisfaction =~ CUSA1 + CUSA2 + CUSA3",
+    "Satisfaction ~ Image + Expectation + Value + Image*Expectation",
+    if (m == "product_indicator") "Image*Expectation := product_indicator" else "",
+    sep = "\n"
+  )
+  make_fixture(paste0("mobi_moderation_", m), mobi, mod_mm, mod_sm, mod_syntax)
+}

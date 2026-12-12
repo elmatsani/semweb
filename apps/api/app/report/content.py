@@ -816,6 +816,119 @@ def _prediction(pred: dict[str, Any] | None) -> list[Block]:
     return blocks
 
 
+def _f2_moderation_label(f2: float | None) -> str:
+    """Patokan f² efek moderasi (Kenny, 2018; dipakai Hair et al., 2022)."""
+    if f2 is None:
+        return "–"
+    if f2 >= 0.025:
+        return "besar"
+    if f2 >= 0.01:
+        return "sedang"
+    if f2 >= 0.005:
+        return "kecil"
+    return "sangat kecil"
+
+
+METHOD_LABEL = {"two_stage": "dua tahap (two-stage)", "product_indicator": "product indicator"}
+
+
+def _moderation(
+    res: dict[str, Any], boot: dict[str, Any] | None, slope_pngs: list[bytes] | None
+) -> list[Block]:
+    slopes = res.get("simple_slopes") or []
+    if not slopes:
+        return []
+    blocks: list[Block] = [Heading("Analisis moderasi", 2)]
+    methods = sorted({METHOD_LABEL.get(s["method"], s["method"]) for s in slopes})
+    blocks.append(
+        Para(
+            "Efek moderasi diuji dengan konstruk interaksi (X × M) memakai pendekatan "
+            f"{_join(methods)}. Koefisien interaksi menunjukkan seberapa besar pengaruh X "
+            "terhadap Y berubah setiap kali moderator M naik satu simpangan baku."
+        )
+    )
+    f2 = {(f["from"], f["to"]): f["f2"] for f in res.get("f_squared", [])}
+    bp = {(p["from"], p["to"]): p for p in boot["paths"]} if boot else {}
+    headers = ["Efek interaksi", "Koefisien", "f²", "Besar efek"]
+    if boot:
+        headers += ["t", "p", "Kesimpulan"]
+    rows: list[list[Any]] = []
+    bold: set[int] = set()
+    for i, sl in enumerate(slopes):
+        key = (sl["interaction"], sl["target"])
+        row: list[Any] = [
+            f"{sl['iv']} × {sl['moderator']} → {sl['target']}",
+            num(sl["b_int"]),
+            num(f2.get(key)),
+            _f2_moderation_label(f2.get(key)),
+        ]
+        if boot:
+            b = bp.get(key)
+            sig = bool(b and b["p"] is not None and b["p"] < ALPHA)
+            row += [num(b["t"]) if b else "–", pval(b["p"]) if b else "–"]
+            row.append("Signifikan" if sig else "Tidak signifikan")
+            if sig:
+                bold.add(i)
+        rows.append(row)
+    blocks.append(
+        Table(
+            headers,
+            rows,
+            caption="Tabel 13. Efek moderasi",
+            note="Patokan f² efek moderasi (Kenny, 2018): 0,005 kecil; 0,01 sedang; 0,025 besar."
+            + (" Baris tebal = signifikan (p < 0,05)." if boot else ""),
+            bold_rows=bold,
+        )
+    )
+    blocks.append(
+        Table(
+            ["Moderator", "Tingkat moderator", "Pengaruh X terhadap Y (slope)"],
+            [
+                [sl["moderator"], lvl, num(sl[f"slope_{key}"])]
+                for sl in slopes
+                for key, lvl in (("low", "-1 SD"), ("mean", "rata-rata"), ("high", "+1 SD"))
+            ],
+            caption="Tabel 14. Simple slope",
+            note="Slope = koefisien jalur X → Y + koefisien interaksi × tingkat moderator "
+            "(skor baku).",
+        )
+    )
+    lines = []
+    for sl in slopes:
+        b = bp.get((sl["interaction"], sl["target"]))
+        x, m, y = sl["iv"], sl["moderator"], sl["target"]
+        if boot and not (b and b["p"] is not None and b["p"] < ALPHA):
+            lines.append(
+                f"{m} tidak memoderasi pengaruh {x} terhadap {y} secara signifikan "
+                f"(koefisien interaksi {num(sl['b_int'])}"
+                + (f", p {pval(b['p'])})." if b else ").")
+            )
+            continue
+        arah = "memperkuat" if sl["b_int"] * (sl["b_iv"] or 1) > 0 else "memperlemah"
+        lines.append(
+            f"{m} {arah} pengaruh {x} terhadap {y}: pada {m} rendah (-1 SD) pengaruhnya "
+            f"{num(sl['slope_low'])}, pada {m} tinggi (+1 SD) menjadi {num(sl['slope_high'])}."
+            + ("" if boot else " Jalankan bootstrapping untuk menguji signifikansinya.")
+        )
+    blocks.append(Para("Interpretasi:"))
+    blocks.append(Bullets(lines))
+    for k, (sl, png) in enumerate(zip(slopes, slope_pngs or [], strict=False), start=2):
+        with Image.open(io.BytesIO(png)) as im:
+            w, h = im.size
+        blocks.append(
+            Figure(
+                png,
+                w,
+                h,
+                caption=f"Gambar {k}. Simple slope: {sl['moderator']} memoderasi "
+                f"{sl['iv']} → {sl['target']}",
+                note="Garis menunjukkan prediksi Y (skor baku) menurut X pada tiga tingkat "
+                "moderator.",
+            )
+        )
+    return blocks
+
+
 def _formative(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
     formative = res.get("formative") or []
     if not formative:
@@ -905,7 +1018,7 @@ def _formative(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
 
 def _only_reflective(res: dict[str, Any]) -> dict[str, Any]:
     """Salinan hasil yang hanya memuat konstruk reflektif (untuk reliabilitas, HTMT, dll.)."""
-    formative = set(res.get("formative") or [])
+    formative = set(res.get("formative") or []) | {i["name"] for i in res.get("interactions") or []}
     if not formative:
         return res
     keep = [c for c in res["constructs"] if c not in formative]
@@ -963,6 +1076,7 @@ def _closing() -> list[Block]:
                 "Henseler, J., Ringle, C. M., & Sarstedt, M. (2015). A new criterion for assessing "
                 "discriminant validity in variance-based structural equation modeling. Journal of "
                 "the Academy of Marketing Science, 43(1), 115–135.",
+                "Kenny, D. A. (2018). Moderation. http://davidakenny.net/cm/moderation.htm",
                 "Shmueli, G., Sarstedt, M., Hair, J. F., Cheah, J.-H., Ting, H., Vaithilingam, S., "
                 "& Ringle, C. M. (2019). Predictive model assessment in PLS-SEM: Guidelines for "
                 "using PLSpredict. European Journal of Marketing, 53(11), 2322–2347.",
@@ -990,7 +1104,10 @@ def _figure(png: bytes, boot: dict[str, Any] | None) -> Figure:
 
 
 def build_report(
-    record: dict[str, Any], now: datetime | None = None, diagram_png: bytes | None = None
+    record: dict[str, Any],
+    now: datetime | None = None,
+    diagram_png: bytes | None = None,
+    slope_pngs: list[bytes] | None = None,
 ) -> Report:
     res = record["result"]
     boot = record.get("bootstrap")
@@ -1012,6 +1129,7 @@ def build_report(
         blocks += _formative(res, boot)
     blocks += _inner(res, boot)
     blocks += _f2_and_vif(res)
+    blocks += _moderation(res, boot, slope_pngs)
     blocks += _mediation(res, boot)
     blocks += _prediction(record.get("predict"))
     blocks += _closing()
