@@ -475,5 +475,12 @@
   "mr.front": "Bagian awal",
   "mr.back": "Bagian akhir",
   "mr.empty": "(kosong)",
-  "mr.appendix": "Lampirkan hasil analisis lengkap SEMWEB"
+  "mr.appendix": "Lampirkan hasil analisis lengkap SEMWEB",
+  "mr.ai.note": "Tombol Draf AI menulis draf bagian dengan AI (Claude) dari ringkasan hasil analisis, identitas, nama konstruk, hipotesis, dan bagian lain yang sudah diisi. Data responden tidak dikirim. Periksa dan sunting setiap draf sebelum dipakai; bagian bertanda [Lengkapi] perlu diisi sendiri.",
+  "mr.ai.instruction": "Arahan untuk AI (opsional), mis. maksimal 200 kata",
+  "mr.ai.draft": "Draf AI",
+  "mr.ai.improve": "Perbaiki dengan AI",
+  "mr.ai.busy": "AI sedang menulis…",
+  "mr.ai.undo": "Kembalikan teks sebelumnya",
+  "mr.ai.review": "Draf AI sudah dimasukkan. Periksa fakta, angka, dan rujukannya sebelum dipakai."
 }

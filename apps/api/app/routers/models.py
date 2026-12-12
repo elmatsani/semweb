@@ -40,6 +40,7 @@ def validate_model(req: ValidateRequest) -> dict[str, Any]:
 @router.get("/report-template")
 def model_report_template() -> dict[str, Any]:
     """Daftar bagian Laporan Model (format OR TKPEKM) beserta petunjuk isinya."""
+    from .. import ai_draft
     from ..report.model_report import template
 
-    return template()
+    return {**template(), "ai_enabled": ai_draft.enabled()}

@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from semweb_engine import blindfolding, bootstrap, estimate, ipma, predict_pls, prepare_data
 
+from .. import ai_draft
 from ..config import settings
 from ..errors import ApiError
 from ..exporters.xlsx import build_workbook
@@ -198,6 +199,21 @@ def _model_report_response(analysis_id: str, fmt: str, req: ModelReportRequest) 
         headers={
             "Content-Disposition": f'attachment; filename="laporan-model-{analysis_id[:8]}.{fmt}"'
         },
+    )
+
+
+class DraftRequest(BaseModel):
+    section: str = Field(max_length=50)
+    instruction: str = Field(default="", max_length=2000)
+    info: ModelReportInfo = ModelReportInfo()
+
+
+@router.post("/{analysis_id}/model-report/draft")
+def draft_model_report_section(analysis_id: str, req: DraftRequest) -> dict[str, Any]:
+    """Draf satu bagian narasi Laporan Model oleh AI. Hanya ringkasan hasil dan isian
+    pengguna yang dikirim ke layanan AI, bukan data responden."""
+    return ai_draft.draft_section(
+        analyses.get(analysis_id), req.info.to_dict(), req.section, req.instruction
     )
 
 

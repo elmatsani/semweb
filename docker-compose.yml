@@ -41,6 +41,10 @@ services:
       SEMWEB_SMTP_FROM: ${SEMWEB_SMTP_FROM:-}
       SEMWEB_COOKIE_SECURE: ${SEMWEB_COOKIE_SECURE:-0}
       SEMWEB_MAX_UPLOAD_MB: ${SEMWEB_MAX_UPLOAD_MB:-20}
+      # Draf narasi Laporan Model oleh AI (Claude). Kosong = tombol draf AI tidak tampil.
+      SEMWEB_ANTHROPIC_API_KEY: ${SEMWEB_ANTHROPIC_API_KEY:-}
+      SEMWEB_AI_MODEL: ${SEMWEB_AI_MODEL:-claude-opus-5-5}
+      SEMWEB_AI_EFFORT: ${SEMWEB_AI_EFFORT:-medium}
     volumes:
       - semweb-data:/data
 
