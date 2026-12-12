@@ -62,3 +62,18 @@ def test_describe_skips_text():
     assert "nama" not in d.index
     assert set(d.columns) >= {"mean", "sd", "skewness", "kurtosis"}
     assert d.loc["a1", "n"] == 50
+
+
+def test_raw_keeps_missing_before_treatment():
+    df = _df()
+    df.loc[3, "a1"] = -99
+    df.loc[5, "b2"] = np.nan
+    prep = prepare_data(df, SPEC, "mean", missing_value=-99)
+    assert prep.frame.isna().sum().sum() == 0
+    assert prep.raw is not None
+    assert np.isnan(prep.raw.loc[3, "a1"]) and np.isnan(prep.raw.loc[5, "b2"])
+    d = describe(prep.raw)
+    assert d.loc["a1", "missing"] == 1 and d.loc["a1", "n"] == 49
+    # Casewise: raw tetap berisi semua baris asli.
+    prep = prepare_data(df, SPEC, "casewise", missing_value=-99)
+    assert len(prep.raw) == 50 and prep.n == 48

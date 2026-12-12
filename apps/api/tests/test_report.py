@@ -39,11 +39,21 @@ def test_docx_report_with_bootstrap(client, dataset_id, mobi_syntax):
     assert "Laporan Analisis PLS-SEM" in text
     assert "Evaluasi model struktural" in text
     assert "bootstrapping dengan 50 resampel" in text
-    # Tabel: konstruk, loading, reliabilitas, HTMT, Fornell-Larcker, jalur, R²
-    assert len(doc.tables) == 10  # + VIF inner model, mediasi, efek total
-    paths = doc.tables[5]
+    # Tabel: konstruk, deskriptif, loading, reliabilitas, HTMT, Fornell-Larcker, cross loading,
+    # jalur, R², korelasi variabel laten, VIF inner model, mediasi, efek total
+    assert len(doc.tables) == 13
+    desc = doc.tables[1]
+    assert desc.rows[0].cells[-1].text == "Kurtosis"
+    assert [row.cells[0].text for row in desc.rows[1:4]] == ["IMAG1", "IMAG2", "IMAG3"]
+    assert "Statistik deskriptif indikator" in text
+    cross = doc.tables[6]
+    assert len(cross.rows) == 1 + 24  # 24 indikator mobi
+    assert "Korelasi antar variabel laten" in text
+    corr = doc.tables[9]
+    assert corr.rows[1].cells[1].text == "1,000"
+    paths = doc.tables[7]
     assert "Analisis mediasi" in text
-    med = doc.tables[8]
+    med = doc.tables[11]
     assert med.rows[0].cells[-1].text == "Jenis mediasi"
     assert any(row.cells[0].text == "Image → Satisfaction → Loyalty" for row in med.rows)
     assert paths.rows[0].cells[-1].text == "Kesimpulan"

@@ -8,6 +8,7 @@ import { IPMATab } from './IPMATab'
 import { MGATab } from './MGATab'
 import { ModerationTab } from './ModerationTab'
 import { PredictTab } from './PredictTab'
+import { DescriptivesTab, ScoresTab } from './DataTabs'
 import { Messages } from '../../components/Messages'
 import { StepHeading } from '../../components/StepHeading'
 import { t } from '../../i18n'
@@ -15,7 +16,7 @@ import { ModelDiagram, type DiagramValues } from '../model/diagram/ModelDiagram'
 import { pathKey, type Layout } from '../model/diagram/layout'
 import type { Matrix, ModelSpec } from '../../api/types'
 
-type Tab = 'diagram' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'inner' | 'moderation' | 'mediation' | 'predict' | 'ipma' | 'mga' | 'boot'
+type Tab = 'diagram' | 'desc' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'corr' | 'scores' | 'inner' | 'moderation' | 'mediation' | 'predict' | 'ipma' | 'mga' | 'boot'
 
 const cls = (bad: boolean) => (bad ? 'bad' : undefined)
 const below = (v: number | null | undefined, min: number) => v !== null && v !== undefined && v < min
@@ -57,11 +58,14 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
   const b = analysis.bootstrap
   const tabs: Tab[] = [
     'diagram',
+    ...((r.descriptives?.length ?? 0) > 0 ? (['desc'] as Tab[]) : []),
     'outer',
     'reliability',
     'htmt',
     'fl',
     'cross',
+    'corr',
+    ...(r.scores ? (['scores'] as Tab[]) : []),
     'inner',
     ...((r.simple_slopes?.length ?? 0) > 0 ? (['moderation'] as Tab[]) : []),
     ...((r.indirect_effects?.length ?? 0) > 0 ? (['mediation'] as Tab[]) : []),
@@ -249,6 +253,17 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
           <MatrixTable matrix={r.cross_loadings} />
         </>
       )}
+
+      {tab === 'desc' && r.descriptives && <DescriptivesTab rows={r.descriptives} />}
+
+      {tab === 'corr' && (
+        <>
+          <p className="hint">{t('res.corr.hint')}</p>
+          <MatrixTable matrix={r.construct_correlations} />
+        </>
+      )}
+
+      {tab === 'scores' && r.scores && <ScoresTab scores={r.scores} />}
 
       {tab === 'inner' && (
         <>

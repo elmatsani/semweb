@@ -399,5 +399,20 @@
   "err.tidak_bisa_diri_sendiri": "Anda tidak bisa menonaktifkan, menurunkan, atau menghapus akun sendiri.",
   "err.admin_terakhir": "Harus ada setidaknya satu admin yang aktif.",
   "admin.status.pending": "Menunggu persetujuan",
-  "admin.approve": "Setujui"
+  "admin.approve": "Setujui",
+  "res.tab.desc": "Deskriptif",
+  "res.tab.corr": "Korelasi konstruk",
+  "res.tab.scores": "Skor variabel laten",
+  "res.desc.hint": "Statistik deskriptif indikator dari data asli (sebelum nilai hilang ditangani). Kurtosis = excess kurtosis. Nilai di luar -1 sampai +1 ditandai; PLS-SEM tidak mensyaratkan data normal.",
+  "res.desc.indicator": "Indikator",
+  "res.desc.missing": "Hilang",
+  "res.desc.mean": "Rata-rata",
+  "res.desc.median": "Median",
+  "res.desc.max": "Maks",
+  "res.desc.skew": "Skewness",
+  "res.desc.kurt": "Kurtosis",
+  "res.corr.hint": "Korelasi Pearson antar skor variabel laten (konstruk).",
+  "res.scores.hint": "Skor terstandardisasi tiap konstruk per observasi yang dianalisis. Menampilkan {shown} dari {n} baris; unduh CSV atau Excel untuk semuanya.",
+  "res.scores.csv": "Unduh skor (CSV)",
+  "res.scores.obs": "Observasi"
 }

@@ -23,6 +23,7 @@ AVE_MIN = 0.50
 HTMT_STRICT = 0.85
 HTMT_MAX = 0.90
 ALPHA = 0.05
+NORMAL_MAX = 1.0
 VIF_MAX = 5.0
 VIF_IDEAL = 3.0
 F2_SMALL, F2_MEDIUM, F2_LARGE = 0.02, 0.15, 0.35
@@ -230,6 +231,77 @@ def _model(res: dict[str, Any]) -> list[Block]:
             )
         )
     blocks += [Para("Jalur struktural (inner model) yang diuji:"), Bullets(paths)]
+    blocks += _descriptives(res)
+    return blocks
+
+
+def _descriptives(res: dict[str, Any]) -> list[Block]:
+    desc = res.get("descriptives") or []
+    if not desc:
+        return []
+    rows = [
+        [
+            d["indicator"],
+            str(d["n"]),
+            str(d["missing"]),
+            num(d["mean"]),
+            num(d["median"]),
+            num(d["min"]),
+            num(d["max"]),
+            num(d["sd"]),
+            num(d["skewness"]),
+            num(d["kurtosis"]),
+        ]
+        for d in desc
+    ]
+    flagged = {
+        (i, j)
+        for i, d in enumerate(desc)
+        for j, key in ((8, "skewness"), (9, "kurtosis"))
+        if d[key] is not None and abs(d[key]) > NORMAL_MAX
+    }
+    blocks: list[Block] = [
+        Heading("2.1 Statistik deskriptif indikator", 2),
+        Table(
+            [
+                "Indikator",
+                "N",
+                "Hilang",
+                "Rata-rata",
+                "Median",
+                "Min",
+                "Maks",
+                "SD",
+                "Skewness",
+                "Kurtosis",
+            ],
+            rows,
+            caption="Tabel 1. Statistik deskriptif indikator",
+            note="Dihitung dari data asli sebelum penanganan nilai hilang. Kurtosis = excess "
+            "kurtosis. Sel bertanda * berada di luar rentang -1 sampai +1.",
+            flagged=flagged,
+            col_weights=[1.3, 0.7, 0.9, 1.25, 1.2, 0.9, 0.9, 0.9, 1.35, 1.3],
+        ),
+    ]
+    off = sorted(
+        {desc[i]["indicator"] for i, _ in flagged}, key=[d["indicator"] for d in desc].index
+    )
+    if off:
+        blocks.append(
+            Para(
+                f"Indikator {_join(off)} memiliki skewness atau kurtosis di luar rentang -1 "
+                "sampai +1, artinya distribusinya cukup jauh dari normal. Hal ini tidak menjadi "
+                "masalah bagi PLS-SEM karena metode ini tidak mensyaratkan data berdistribusi "
+                "normal, dan signifikansi diuji dengan bootstrapping (Hair et al., 2022)."
+            )
+        )
+    else:
+        blocks.append(
+            Para(
+                "Skewness dan kurtosis semua indikator berada di antara -1 dan +1, sehingga "
+                "distribusinya mendekati normal. PLS-SEM sendiri tidak mensyaratkan normalitas."
+            )
+        )
     return blocks
 
 
@@ -425,7 +497,56 @@ def _discriminant(res: dict[str, Any]) -> list[Block]:
             lambda i, j, v: i > j and v >= min(fl["values"][i][i] or 0, fl["values"][j][j] or 0),
         )
     )
+    cl = res.get("cross_loadings")
+    if cl:
+        cl = _cross_subset(cl, res)
+        own = {o["indicator"]: o["construct"] for o in res["outer"]}
+        cols = cl["cols"]
+
+        def not_highest(i: int, j: int, v: float) -> bool:
+            c = own.get(cl["rows"][i])
+            if c not in cols or cols[j] == c:
+                return False
+            mine = cl["values"][i][cols.index(c)]
+            return mine is not None and v >= mine
+
+        table = _matrix_table(
+            cl,
+            "Tabel 6. Cross loading",
+            "Loading indikator pada konstruknya sendiri sebaiknya lebih tinggi daripada pada "
+            "konstruk lain. Sel bertanda * menyamai atau melebihi loading pada konstruknya.",
+            not_highest,
+        )
+        blocks.append(table)
+        if table.flagged:
+            bad = sorted({cl["rows"][i] for i, _ in table.flagged})
+            blocks.append(
+                Para(
+                    f"Indikator {_join(bad)} memiliki loading pada konstruk lain yang menyamai "
+                    "atau melebihi loading pada konstruknya sendiri, sehingga perlu ditinjau."
+                )
+            )
+        else:
+            blocks.append(
+                Para(
+                    "Setiap indikator memiliki loading tertinggi pada konstruknya sendiri, "
+                    "sehingga kriteria cross loading terpenuhi."
+                )
+            )
     return blocks
+
+
+def _cross_subset(cl: dict[str, Any], res: dict[str, Any]) -> dict[str, Any]:
+    """Cross loading hanya untuk indikator dan konstruk yang dinilai di bagian ini."""
+    keep_rows = [o["indicator"] for o in res["outer"]]
+    keep_cols = [c for c in res["constructs"] if c in cl["cols"]]
+    ri = [cl["rows"].index(r) for r in keep_rows if r in cl["rows"]]
+    ci = [cl["cols"].index(c) for c in keep_cols]
+    return {
+        "rows": [cl["rows"][i] for i in ri],
+        "cols": keep_cols,
+        "values": [[cl["values"][i][j] for j in ci] for i in ri],
+    }
 
 
 def _inner(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
@@ -527,6 +648,18 @@ def _inner(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
     ]
     if lines:
         blocks.append(Bullets(lines))
+    corr = res.get("construct_correlations")
+    if corr and len(corr["rows"]) > 1:
+        blocks.append(Heading("4.3 Korelasi antar variabel laten", 2))
+        blocks.append(
+            _matrix_table(
+                corr,
+                "Tabel 8. Korelasi antar variabel laten",
+                "Korelasi Pearson antar skor variabel laten. Skor lengkap per responden ada "
+                "di ekspor Excel (sheet Skor variabel laten).",
+                lambda i, j, v: False,
+            )
+        )
     return blocks
 
 

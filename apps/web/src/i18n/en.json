@@ -399,5 +399,20 @@
   "err.tidak_bisa_diri_sendiri": "You cannot disable, demote or delete your own account.",
   "err.admin_terakhir": "There must be at least one active administrator.",
   "admin.status.pending": "Pending approval",
-  "admin.approve": "Approve"
+  "admin.approve": "Approve",
+  "res.tab.desc": "Descriptives",
+  "res.tab.corr": "Construct correlations",
+  "res.tab.scores": "Latent variable scores",
+  "res.desc.hint": "Descriptive statistics of the indicators from the original data (before missing values are handled). Kurtosis = excess kurtosis. Values outside -1 to +1 are flagged; PLS-SEM does not require normally distributed data.",
+  "res.desc.indicator": "Indicator",
+  "res.desc.missing": "Missing",
+  "res.desc.mean": "Mean",
+  "res.desc.median": "Median",
+  "res.desc.max": "Max",
+  "res.desc.skew": "Skewness",
+  "res.desc.kurt": "Kurtosis",
+  "res.corr.hint": "Pearson correlations between the latent variable (construct) scores.",
+  "res.scores.hint": "Standardized scores of each construct for every analyzed observation. Showing {shown} of {n} rows; download the CSV or Excel file for all of them.",
+  "res.scores.csv": "Download scores (CSV)",
+  "res.scores.obs": "Observation"
 }
