@@ -32,9 +32,13 @@ def htmt(result: PLSResult) -> pd.DataFrame:
         mono.append(float(sub[iu].mean()))
 
     k = len(names)
+    formative = [c.mode == "formative" for c in result.spec.constructs]
     out = np.full((k, k), np.nan)
     for i in range(k):
         for j in range(i + 1, k):
+            # HTMT mengasumsikan model reflektif; konstruk formatif dikosongkan.
+            if formative[i] or formative[j]:
+                continue
             hetero = float(corr[np.ix_(blocks[i], blocks[j])].mean())
             out[i, j] = out[j, i] = hetero / np.sqrt(mono[i] * mono[j])
     return pd.DataFrame(out, index=names, columns=names)

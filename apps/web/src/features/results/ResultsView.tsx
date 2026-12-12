@@ -7,11 +7,22 @@ import { Messages } from '../../components/Messages'
 import { t } from '../../i18n'
 import { ModelDiagram, type DiagramValues } from '../model/diagram/ModelDiagram'
 import { pathKey, type Layout } from '../model/diagram/layout'
-import type { ModelSpec } from '../../api/types'
+import type { Matrix, ModelSpec } from '../../api/types'
 
 type Tab = 'diagram' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'inner' | 'boot'
 
 const cls = (bad: boolean) => (bad ? 'bad' : undefined)
+const below = (v: number | null | undefined, min: number) => v !== null && v !== undefined && v < min
+
+/** Ambil sebagian baris/kolom matriks (mis. hanya konstruk reflektif). */
+function subMatrix(m: Matrix, keep: string[]): Matrix {
+  const idx = keep.map((k) => m.rows.indexOf(k)).filter((i) => i >= 0)
+  return {
+    rows: idx.map((i) => m.rows[i]),
+    cols: idx.map((i) => m.cols[i]),
+    values: idx.map((i) => idx.map((j) => m.values[i][j])),
+  }
+}
 
 type Props = { analysis: Analysis; layout: Layout; onLayout: (l: Layout) => void }
 
@@ -34,14 +45,20 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
   const r = analysis.result
   const b = analysis.bootstrap
   const tabs: Tab[] = ['diagram', 'outer', 'reliability', 'htmt', 'fl', 'cross', 'inner', ...(b ? (['boot'] as Tab[]) : [])]
-  const fl = r.fornell_larcker
+  const formative = useMemo(() => new Set(r.formative ?? []), [r])
+  const reflective = r.constructs.filter((c) => !formative.has(c))
+  const fl = subMatrix(r.fornell_larcker, reflective)
+  const htmt = subMatrix(r.htmt, reflective)
+  const f2 = new Map((r.f_squared ?? []).map((x) => [pathKey(x.from, x.to), x.f2]))
+  const innerVif = (r.inner_vif ?? []).filter((v) => (r.inner_vif ?? []).filter((w) => w.to === v.to).length > 1)
+  const bootWeights = (b?.weights ?? []).filter((w) => formative.has(w.construct))
 
   // Model dan angka untuk diagram hasil, disusun dari hasil analisis itu sendiri.
   const [spec, values] = useMemo((): [ModelSpec, DiagramValues] => {
     const spec: ModelSpec = {
       constructs: r.constructs.map((name) => ({
         name,
-        mode: 'reflective',
+        mode: (r.formative ?? []).includes(name) ? 'formative' : 'reflective',
         indicators: r.outer.filter((o) => o.construct === name).map((o) => o.indicator),
       })),
       paths: r.paths.map((p) => ({ from: p.from, to: p.to })),
@@ -50,6 +67,7 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
     const values: DiagramValues = {
       r2: Object.fromEntries(r.r_squared.map((x) => [x.construct, x.r2])),
       loadings: Object.fromEntries(r.outer.map((o) => [o.indicator, o.loading])),
+      weights: Object.fromEntries(r.outer.map((o) => [o.indicator, o.weight])),
       paths: Object.fromEntries(
         r.paths.map((p) => {
           const k = pathKey(p.from, p.to)
@@ -107,19 +125,26 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
                 <tr>
                   <th>{t('res.construct')}</th>
                   <th>{t('res.indicator')}</th>
+                  <th>{t('res.mode')}</th>
                   <th>Loading</th>
                   <th>Weight</th>
+                  <th>VIF</th>
                 </tr>
               </thead>
               <tbody>
-                {r.outer.map((o) => (
-                  <tr key={o.indicator}>
-                    <td>{o.construct}</td>
-                    <td>{o.indicator}</td>
-                    <td className={cls(o.loading < 0.708)}>{fmt(o.loading)}</td>
-                    <td>{fmt(o.weight)}</td>
-                  </tr>
-                ))}
+                {r.outer.map((o) => {
+                  const isF = formative.has(o.construct)
+                  return (
+                    <tr key={o.indicator}>
+                      <td>{o.construct}</td>
+                      <td>{o.indicator}</td>
+                      <td>{isF ? t('model.formative') : t('model.reflective')}</td>
+                      <td className={cls(!isF && o.loading < 0.708)}>{fmt(o.loading)}</td>
+                      <td>{fmt(o.weight)}</td>
+                      <td className={cls(isF && (o.vif ?? 0) >= 5)}>{fmt(o.vif)}</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -129,6 +154,7 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
       {tab === 'reliability' && (
         <>
           <p className="hint">{t('res.rel.hint')}</p>
+          {formative.size > 0 && <p className="hint">{t('res.formativeNote', { names: [...formative].join(', ') })}</p>}
           <div className="table-wrap">
             <table>
               <thead>
@@ -141,15 +167,17 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {r.reliability.map((x) => (
-                  <tr key={x.construct}>
-                    <td>{x.construct}</td>
-                    <td className={cls(x.alpha < 0.7)}>{fmt(x.alpha)}</td>
-                    <td>{fmt(x.rho_a)}</td>
-                    <td className={cls(x.rho_c < 0.7)}>{fmt(x.rho_c)}</td>
-                    <td className={cls(x.ave < 0.5)}>{fmt(x.ave)}</td>
-                  </tr>
-                ))}
+                {r.reliability
+                  .filter((x) => !formative.has(x.construct))
+                  .map((x) => (
+                    <tr key={x.construct}>
+                      <td>{x.construct}</td>
+                      <td className={cls(below(x.alpha, 0.7))}>{fmt(x.alpha)}</td>
+                      <td>{fmt(x.rho_a)}</td>
+                      <td className={cls(below(x.rho_c, 0.7))}>{fmt(x.rho_c)}</td>
+                      <td className={cls(below(x.ave, 0.5))}>{fmt(x.ave)}</td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>
@@ -159,7 +187,7 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
       {tab === 'htmt' && (
         <>
           <p className="hint">{t('res.htmt.hint')}</p>
-          <MatrixTable matrix={r.htmt} flag={(v) => v >= 0.9} />
+          <MatrixTable matrix={htmt} flag={(v) => v >= 0.9} />
         </>
       )}
 
@@ -188,6 +216,7 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
                 <tr>
                   <th>{t('res.path')}</th>
                   <th>{t('res.coefficient')}</th>
+                  <th>f²</th>
                 </tr>
               </thead>
               <tbody>
@@ -197,6 +226,7 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
                       {p.from} → {p.to}
                     </td>
                     <td>{fmt(p.coefficient)}</td>
+                    <td>{fmt(f2.get(pathKey(p.from, p.to)))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -222,6 +252,33 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
               </tbody>
             </table>
           </div>
+          <p className="hint">{t('res.f2.hint')}</p>
+          {innerVif.length > 0 && (
+            <>
+              <h3>{t('res.innerVif')}</h3>
+              <p className="hint">{t('res.vif.hint')}</p>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{t('res.predictor')}</th>
+                      <th>{t('res.target')}</th>
+                      <th>VIF</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {innerVif.map((v) => (
+                      <tr key={`${v.from}->${v.to}`}>
+                        <td>{v.from}</td>
+                        <td>{v.to}</td>
+                        <td className={cls((v.vif ?? 0) >= 5)}>{fmt(v.vif)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </>
       )}
 
@@ -262,6 +319,41 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
               </tbody>
             </table>
           </div>
+          {bootWeights.length > 0 && (
+            <>
+              <h3>{t('res.boot.weights')}</h3>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{t('res.indicator')}</th>
+                      <th>{t('res.boot.original')}</th>
+                      <th>SD</th>
+                      <th>t</th>
+                      <th>p</th>
+                      <th>{t('res.boot.ci')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bootWeights.map((w) => (
+                      <tr key={w.indicator} className={w.p !== null && w.p < 0.05 ? 'sig' : undefined}>
+                        <td>
+                          {w.indicator} → {w.construct}
+                        </td>
+                        <td>{fmt(w.original)}</td>
+                        <td>{fmt(w.sd)}</td>
+                        <td>{fmt(w.t)}</td>
+                        <td>{fmtP(w.p)}</td>
+                        <td>
+                          [{fmt(w.ci_lower)}; {fmt(w.ci_upper)}]
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </>
       )}
     </section>

@@ -8,6 +8,7 @@ Ambang interpretasi mengikuti Hair et al. (2022) dan Henseler et al. (2015).
 from __future__ import annotations
 
 import io
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -22,6 +23,9 @@ AVE_MIN = 0.50
 HTMT_STRICT = 0.85
 HTMT_MAX = 0.90
 ALPHA = 0.05
+VIF_MAX = 5.0
+VIF_IDEAL = 3.0
+F2_SMALL, F2_MEDIUM, F2_LARGE = 0.02, 0.15, 0.35
 
 
 @dataclass
@@ -104,6 +108,18 @@ def _r2_label(r2: float) -> str:
     if r2 >= 0.25:
         return "lemah"
     return "sangat lemah"
+
+
+def _f2_label(f2: float | None) -> str:
+    if f2 is None:
+        return "–"
+    if f2 >= F2_LARGE:
+        return "besar"
+    if f2 >= F2_MEDIUM:
+        return "sedang"
+    if f2 >= F2_SMALL:
+        return "kecil"
+    return "tidak berarti"
 
 
 WEIGHTING = {"path": "path weighting", "factor": "factor weighting", "centroid": "centroid"}
@@ -384,7 +400,8 @@ def _discriminant(res: dict[str, Any]) -> list[Block]:
 def _inner(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
     blocks: list[Block] = [Heading("4. Evaluasi model struktural (inner model)")]
     bp = {(p["from"], p["to"]): p for p in boot["paths"]} if boot else {}
-    headers = ["Jalur", "Koefisien"]
+    f2 = {(f["from"], f["to"]): f["f2"] for f in res.get("f_squared", [])}
+    headers = ["Jalur", "Koefisien", "f²"]
     if boot:
         lo = (1 - boot["ci"]) / 2
         headers += [
@@ -399,7 +416,7 @@ def _inner(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
     supported, rejected = [], []
     for i, p in enumerate(res["paths"]):
         label = f"{p['from']} → {p['to']}"
-        row: list[Any] = [label, num(p["coefficient"])]
+        row: list[Any] = [label, num(p["coefficient"]), num(f2.get((p["from"], p["to"])))]
         b = bp.get((p["from"], p["to"]))
         if boot:
             if b:
@@ -421,10 +438,11 @@ def _inner(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
             rows,
             caption="Tabel 6. Koefisien jalur" + (" dan uji signifikansi" if boot else ""),
             note=(
-                "Signifikan bila p < 0,05 (uji dua arah); baris tebal = signifikan."
+                "Signifikan bila p < 0,05 (uji dua arah); baris tebal = signifikan. "
                 if boot
-                else "Jalankan bootstrapping untuk menguji signifikansi."
-            ),
+                else "Jalankan bootstrapping untuk menguji signifikansi. "
+            )
+            + "f² (effect size): 0,02 kecil; 0,15 sedang; 0,35 besar.",
             bold_rows=bold,
         )
     )
@@ -481,6 +499,195 @@ def _inner(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
     return blocks
 
 
+def _f2_and_vif(res: dict[str, Any]) -> list[Block]:
+    blocks: list[Block] = []
+    f2 = [f for f in res.get("f_squared", []) if f["f2"] is not None]
+    if f2:
+        blocks.append(Heading("Effect size (f²)", 2))
+        groups: dict[str, list[str]] = {}
+        for f in f2:
+            groups.setdefault(_f2_label(f["f2"]), []).append(
+                f"{f['from']} → {f['to']} ({num(f['f2'])})"
+            )
+        lines = [
+            f"Pengaruh {label}: {_join(items)}."
+            for label in ("besar", "sedang", "kecil", "tidak berarti")
+            if (items := groups.get(label))
+        ]
+        blocks.append(
+            Para(
+                "f² menunjukkan seberapa besar R² konstruk tujuan turun bila satu prediktor "
+                "dikeluarkan dari model, yaitu sumbangan masing-masing prediktor."
+            )
+        )
+        blocks.append(Bullets(lines))
+
+    vif = res.get("inner_vif", [])
+    multi = [v for v in vif if sum(1 for w in vif if w["to"] == v["to"]) > 1]
+    if multi:
+        blocks.append(Heading("Kolinearitas antar prediktor (VIF inner model)", 2))
+        flagged = {
+            (i, 2) for i, v in enumerate(multi) if v["vif"] is not None and v["vif"] >= VIF_MAX
+        }
+        blocks.append(
+            Table(
+                ["Prediktor", "Konstruk tujuan", "VIF"],
+                [[v["from"], v["to"], num(v["vif"])] for v in multi],
+                caption="VIF inner model",
+                note="Kriteria: VIF < 5 (idealnya < 3). Sel bertanda * berada di atas batas.",
+                flagged=flagged,
+            )
+        )
+        high = [f"{v['from']} → {v['to']}" for v in multi if v["vif"] and v["vif"] >= VIF_MAX]
+        if high:
+            blocks.append(
+                Para(
+                    f"Ada kolinearitas tinggi pada {_join(high)} (VIF ≥ 5): prediktor saling "
+                    "tumpang tindih sehingga koefisien jalurnya bisa bias. Pertimbangkan "
+                    "menggabungkan atau menghapus konstruk yang mirip."
+                )
+            )
+        else:
+            blocks.append(
+                Para(
+                    "Semua VIF antar prediktor di bawah 5, sehingga kolinearitas inner model "
+                    "tidak menjadi masalah."
+                )
+            )
+    return blocks
+
+
+def _formative(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
+    formative = res.get("formative") or []
+    if not formative:
+        return []
+    bw = {(w["construct"], w["indicator"]): w for w in boot.get("weights", [])} if boot else {}
+    headers = ["Konstruk", "Indikator", "Weight", "Loading", "VIF"]
+    if boot:
+        headers += ["t (weight)", "p (weight)"]
+    rows: list[list[Any]] = []
+    flagged: set[tuple[int, int]] = set()
+    items = [o for o in res["outer"] if o["construct"] in formative]
+    high_vif, not_sig_keep, not_sig_drop = [], [], []
+    for i, o in enumerate(items):
+        row: list[Any] = [o["construct"], o["indicator"], num(o["weight"]), num(o["loading"])]
+        row.append(num(o.get("vif")))
+        if o.get("vif") is not None and o["vif"] >= VIF_MAX:
+            flagged.add((i, 4))
+            high_vif.append(o["indicator"])
+        if boot:
+            b = bw.get((o["construct"], o["indicator"]))
+            row += [num(b["t"]) if b else "–", pval(b["p"]) if b else "–"]
+            if b and b["p"] is not None and b["p"] >= ALPHA:
+                flagged.add((i, 6))
+                (not_sig_keep if (o["loading"] or 0) >= 0.5 else not_sig_drop).append(
+                    o["indicator"]
+                )
+        rows.append(row)
+    blocks: list[Block] = [
+        Heading("Model pengukuran formatif", 2),
+        Para(
+            f"Konstruk {_join(formative)} diukur secara formatif (Mode B): indikator membentuk "
+            "konstruk, bukan cerminan dari konstruk. Karena itu yang dievaluasi adalah "
+            "kolinearitas indikator (VIF) serta besar dan signifikansi bobot (weight), bukan "
+            "reliabilitas atau AVE."
+        ),
+        Table(
+            headers,
+            rows,
+            caption="Bobot, loading, dan VIF indikator formatif",
+            note=(
+                "Kriteria: VIF < 5 (idealnya < 3); weight signifikan bila p < 0,05. "
+                "Sel bertanda * berada di luar kriteria."
+            ),
+            flagged=flagged,
+        ),
+    ]
+    if high_vif:
+        blocks.append(
+            Para(
+                f"Indikator {_join(high_vif)} memiliki VIF ≥ 5, artinya sangat tumpang tindih "
+                "dengan indikator lain di konstruknya. Pertimbangkan menghapus atau "
+                "menggabungkan indikator tersebut."
+            )
+        )
+    else:
+        blocks.append(
+            Para("Semua VIF indikator formatif di bawah 5, sehingga kolinearitas tidak bermasalah.")
+        )
+    if boot:
+        if not_sig_keep:
+            blocks.append(
+                Para(
+                    f"Bobot {_join(not_sig_keep)} tidak signifikan, tetapi loading-nya ≥ 0,50, "
+                    "sehingga indikator tetap dipertahankan karena sumbangan absolutnya penting "
+                    "(Hair et al., 2022)."
+                )
+            )
+        if not_sig_drop:
+            blocks.append(
+                Para(
+                    f"Bobot {_join(not_sig_drop)} tidak signifikan dan loading-nya < 0,50. "
+                    "Indikator ini bisa dipertimbangkan untuk dihapus bila tidak penting secara "
+                    "teori."
+                )
+            )
+        if not not_sig_keep and not not_sig_drop:
+            blocks.append(Para("Semua bobot indikator formatif signifikan (p < 0,05)."))
+    else:
+        blocks.append(
+            Para(
+                "Jalankan bootstrapping untuk menguji signifikansi bobot indikator formatif.",
+                italic=True,
+            )
+        )
+    return blocks
+
+
+def _only_reflective(res: dict[str, Any]) -> dict[str, Any]:
+    """Salinan hasil yang hanya memuat konstruk reflektif (untuk reliabilitas, HTMT, dll.)."""
+    formative = set(res.get("formative") or [])
+    if not formative:
+        return res
+    keep = [c for c in res["constructs"] if c not in formative]
+
+    def sub(m: dict[str, Any]) -> dict[str, Any]:
+        idx = [m["rows"].index(c) for c in keep if c in m["rows"]]
+        return {
+            "rows": [m["rows"][i] for i in idx],
+            "cols": [m["cols"][i] for i in idx],
+            "values": [[m["values"][i][j] for j in idx] for i in idx],
+        }
+
+    return {
+        **res,
+        "constructs": keep,
+        "outer": [o for o in res["outer"] if o["construct"] not in formative],
+        "reliability": [r for r in res["reliability"] if r["construct"] not in formative],
+        "htmt": sub(res["htmt"]),
+        "fornell_larcker": sub(res["fornell_larcker"]),
+    }
+
+
+def _number(blocks: list[Block]) -> list[Block]:
+    """Beri nomor tabel (Tabel 1, 2, ...) dan subbagian (3.1, 3.2, ...) secara berurutan."""
+    table_no = 0
+    section = ""
+    sub_no = 0
+    for b in blocks:
+        if isinstance(b, Table) and b.caption:
+            table_no += 1
+            b.caption = f"Tabel {table_no}. " + re.sub(r"^Tabel \d+\.\s*", "", b.caption)
+        elif isinstance(b, Heading):
+            if b.level == 1:
+                section = b.text.split(".", 1)[0]
+                sub_no = 0
+            else:
+                sub_no += 1
+                b.text = f"{section}.{sub_no} " + re.sub(r"^\d+\.\d+\s*", "", b.text)
+    return blocks
+
+
 def _closing() -> list[Block]:
     return [
         Heading("5. Catatan metode dan rujukan"),
@@ -508,7 +715,8 @@ def _figure(png: bytes, boot: dict[str, Any] | None) -> Figure:
     with Image.open(io.BytesIO(png)) as im:
         w, h = im.size
     note = (
-        "Angka di panah indikator = outer loading (merah bila < 0,708); di panah antar "
+        "Angka di panah indikator = outer loading (merah bila < 0,708), atau outer weight "
+        "untuk konstruk formatif (panah dari indikator ke konstruk); di panah antar "
         "konstruk = path coefficient"
         + (" dan nilai p dari bootstrapping" if boot else "")
         + "; di dalam elips = R²."
@@ -527,11 +735,20 @@ def build_report(
     blocks += _model(res)
     if diagram_png:
         blocks.append(_figure(diagram_png, boot))
-    blocks += _outer(res, boot)
-    blocks += _reliability(res)
-    blocks += _discriminant(res)
+    refl = _only_reflective(res)
+    if refl["constructs"]:
+        blocks += _outer(refl, boot)
+        blocks += _reliability(refl)
+        blocks += _formative(res, boot)
+        if len(refl["constructs"]) > 1:
+            blocks += _discriminant(refl)
+    else:
+        blocks.append(Heading("3. Evaluasi model pengukuran (outer model)"))
+        blocks += _formative(res, boot)
     blocks += _inner(res, boot)
+    blocks += _f2_and_vif(res)
     blocks += _closing()
+    _number(blocks)
     return Report(
         title="Laporan Analisis PLS-SEM",
         subtitle=f"Dibuat dengan SEMWEB pada {now.strftime('%d-%m-%Y %H:%M')}",

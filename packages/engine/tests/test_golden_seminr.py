@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 from conftest import ref_frame
 
 from semweb_engine import PLSSettings, estimate, parse_syntax
@@ -18,6 +19,13 @@ def _run(golden):
     fx, df = golden
     spec = parse_syntax(fx["syntax"])
     return fx, estimate(df, spec, PLSSettings(missing_value=fx["missing_value"]))
+
+
+def _reflective(fx, frame: pd.DataFrame, cols: bool = False) -> pd.DataFrame:
+    """Buang konstruk formatif: ukuran reliabilitas/HTMT/FL hanya berlaku untuk reflektif."""
+    keep = [c for c in frame.index if c not in fx.get("formative", [])]
+    frame = frame.loc[keep]
+    return frame[keep] if cols else frame
 
 
 def _assert_close(ours: pd.DataFrame, ref: pd.DataFrame) -> None:
@@ -51,7 +59,9 @@ def test_reliability(golden):
     ref = ref_frame(fx["reliability"]).rename(
         columns={"alpha": "alpha", "rhoC": "rho_c", "AVE": "ave", "rhoA": "rho_a"}
     )
-    _assert_close(r.reliability, ref)
+    _assert_close(r.reliability, _reflective(fx, ref))
+    for c in fx.get("formative", []):
+        assert r.reliability.loc[c].isna().all()
 
 
 def test_htmt(golden):
@@ -59,12 +69,12 @@ def test_htmt(golden):
     ref = ref_frame(fx["htmt"])
     # seminr mengisi satu segitiga; kita simetris dengan diagonal kosong
     full = ref.combine_first(ref.T)
-    _assert_close(r.htmt, full)
+    _assert_close(r.htmt, _reflective(fx, full, cols=True))
 
 
 def test_fornell_larcker(golden):
     fx, r = _run(golden)
-    _assert_close(r.fornell_larcker, ref_frame(fx["fornell_larcker"]))
+    _assert_close(r.fornell_larcker, _reflective(fx, ref_frame(fx["fornell_larcker"]), cols=True))
 
 
 def test_construct_scores(golden):
@@ -79,3 +89,27 @@ def test_iterations_and_convergence(golden):
     fx, r = _run(golden)
     assert r.converged
     assert r.iterations == fx["iterations"]
+
+
+def test_f_squared(golden):
+    fx, r = _run(golden)
+    ref = ref_frame(fx["f_square"])
+    for _, row in r.f_squared.iterrows():
+        assert row["f2"] == pytest.approx(ref.loc[row["from"], row["to"]], abs=TOL)
+
+
+def test_outer_vif(golden):
+    fx, r = _run(golden)
+    for _construct, items in fx["vif_items"].items():
+        for item, ref in items.items():
+            assert r.outer_vif[item] == pytest.approx(ref, abs=TOL)
+
+
+def test_inner_vif(golden):
+    fx, r = _run(golden)
+    ours = {(row["from"], row["to"]): row["vif"] for _, row in r.inner_vif.iterrows()}
+    for target, ante in fx["vif_antecedents"].items():
+        for source, ref in ante.items():
+            # seminr memberi NA untuk satu prediktor; kita memakai 1 (definisi VIF).
+            expected = 1.0 if ref is None else ref
+            assert ours[(source, target)] == pytest.approx(expected, abs=TOL)

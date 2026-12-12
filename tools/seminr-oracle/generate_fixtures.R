@@ -47,7 +47,11 @@ make_fixture <- function(name, data, mm, sm, syntax, missing_value = NA, nboot =
     reliability = mat_to_list(unclass(rel)[, c("alpha", "rhoC", "AVE", "rhoA"), drop = FALSE]),
     htmt = mat_to_list(htmt),
     fornell_larcker = mat_to_list(fl),
-    construct_scores_head = mat_to_list(head(model$construct_scores, 5))
+    construct_scores_head = mat_to_list(head(model$construct_scores, 5)),
+    formative = as.list(constructs[sapply(constructs, function(c) seminr:::is_mode_B(model$mmMatrix, c))]),
+    f_square = mat_to_list(unclass(s$fSquare)),
+    vif_items = lapply(s$validity$vif_items, function(v) as.list(v)),
+    vif_antecedents = lapply(s$vif_antecedents, function(v) as.list(v))
   )
 
   write.csv(data[, unique(c(model$mmVariables))], file.path(out_dir, paste0(name, ".csv")),
@@ -117,7 +121,41 @@ mobi_syntax <- paste(
 )
 make_fixture("mobi_ecsi", mobi, mobi_mm, mobi_sm, mobi_syntax)
 
-# 3. Bootstrap acuan (untuk uji statistik, bukan identik): ringkasan path mobi.
+# 3. Corporate Reputation lengkap (Hair et al.): QUAL, PERF, CSOR, ATTR formatif (Mode B).
+corp_full_mm <- constructs(
+  composite("QUAL", multi_items("qual_", 1:8), weights = mode_B),
+  composite("PERF", multi_items("perf_", 1:5), weights = mode_B),
+  composite("CSOR", multi_items("csor_", 1:5), weights = mode_B),
+  composite("ATTR", multi_items("attr_", 1:3), weights = mode_B),
+  composite("COMP", multi_items("comp_", 1:3)),
+  composite("LIKE", multi_items("like_", 1:3)),
+  composite("CUSA", single_item("cusa")),
+  composite("CUSL", multi_items("cusl_", 1:3))
+)
+corp_full_sm <- relationships(
+  paths(from = c("QUAL", "PERF", "CSOR", "ATTR"), to = c("COMP", "LIKE")),
+  paths(from = c("COMP", "LIKE"), to = c("CUSA", "CUSL")),
+  paths(from = "CUSA", to = "CUSL")
+)
+corp_full_syntax <- paste(
+  "QUAL <~ qual_1 + qual_2 + qual_3 + qual_4 + qual_5 + qual_6 + qual_7 + qual_8",
+  "PERF <~ perf_1 + perf_2 + perf_3 + perf_4 + perf_5",
+  "CSOR <~ csor_1 + csor_2 + csor_3 + csor_4 + csor_5",
+  "ATTR <~ attr_1 + attr_2 + attr_3",
+  "COMP =~ comp_1 + comp_2 + comp_3",
+  "LIKE =~ like_1 + like_2 + like_3",
+  "CUSA =~ cusa",
+  "CUSL =~ cusl_1 + cusl_2 + cusl_3",
+  "COMP ~ QUAL + PERF + CSOR + ATTR",
+  "LIKE ~ QUAL + PERF + CSOR + ATTR",
+  "CUSA ~ COMP + LIKE",
+  "CUSL ~ COMP + LIKE + CUSA",
+  sep = "\n"
+)
+make_fixture("corp_rep_formative", corp_rep_data, corp_full_mm, corp_full_sm, corp_full_syntax,
+             missing_value = -99)
+
+# 4. Bootstrap acuan (untuk uji statistik, bukan identik): ringkasan path mobi.
 set.seed(123)
 boot <- suppressMessages(suppressWarnings(
   bootstrap_model(estimate_pls(mobi, mobi_mm, mobi_sm), nboot = 1000, cores = 1, seed = 123)

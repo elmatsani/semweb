@@ -90,10 +90,20 @@ def build_workbook(record: dict[str, Any]) -> bytes:
     ws = wb.create_sheet("Outer model")
     _table(
         ws,
-        "Outer loading dan outer weight",
-        ["Konstruk", "Indikator", "Loading", "Weight"],
-        [[o["construct"], o["indicator"], o["loading"], o["weight"]] for o in res["outer"]],
-        "Kriteria umum: loading ≥ 0,708 (Hair et al.).",
+        "Outer loading, outer weight, dan VIF indikator",
+        ["Konstruk", "Jenis", "Indikator", "Loading", "Weight", "VIF"],
+        [
+            [
+                o["construct"],
+                "Formatif" if o.get("mode") == "formative" else "Reflektif",
+                o["indicator"],
+                o["loading"],
+                o["weight"],
+                o.get("vif"),
+            ]
+            for o in res["outer"]
+        ],
+        "Reflektif: loading ≥ 0,708. Formatif: VIF < 5 dan weight signifikan (Hair et al.).",
     )
 
     ws = wb.create_sheet("Reliabilitas")
@@ -147,6 +157,24 @@ def build_workbook(record: dict[str, Any]) -> bytes:
         [[r["construct"], r["r2"], r["r2_adj"]] for r in res["r_squared"]],
     )
 
+    if res.get("f_squared") is not None:
+        ws = wb.create_sheet("f2 dan VIF")
+        _table(
+            ws,
+            "Effect size f²",
+            ["Dari", "Ke", "f²"],
+            [[f["from"], f["to"], f["f2"]] for f in res["f_squared"]],
+            "0,02 kecil; 0,15 sedang; 0,35 besar.",
+        )
+        ws.append([])
+        _table(
+            ws,
+            "VIF inner model",
+            ["Prediktor", "Konstruk tujuan", "VIF"],
+            [[v["from"], v["to"], v["vif"]] for v in res.get("inner_vif", [])],
+            "Kriteria: VIF < 5 (idealnya < 3).",
+        )
+
     if boot:
         ci_lo = f"CI {(1 - boot['ci']) / 2:.1%}"
         ci_hi = f"CI {1 - (1 - boot['ci']) / 2:.1%}"
@@ -167,6 +195,18 @@ def build_workbook(record: dict[str, Any]) -> bytes:
             ["Konstruk", "Indikator", *cols],
             [[r["construct"], r["indicator"], *[r[k] for k in keys]] for r in boot["loadings"]],
         )
+        if res.get("formative"):
+            ws = wb.create_sheet("Bootstrap weight")
+            _table(
+                ws,
+                "Bootstrapping: outer weight (konstruk formatif)",
+                ["Konstruk", "Indikator", *cols],
+                [
+                    [r["construct"], r["indicator"], *[r[k] for k in keys]]
+                    for r in boot.get("weights", [])
+                    if r["construct"] in res["formative"]
+                ],
+            )
 
     buf = io.BytesIO()
     wb.save(buf)

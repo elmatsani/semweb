@@ -30,8 +30,10 @@ def pls_result(r: PLSResult) -> dict[str, Any]:
                 {
                     "construct": c.name,
                     "indicator": ind,
+                    "mode": c.mode,
                     "loading": _num(r.outer_loadings.loc[ind, c.name]),
                     "weight": _num(r.outer_weights.loc[ind, c.name]),
+                    "vif": _num(r.outer_vif[ind]),
                 }
             )
     rel = [
@@ -74,6 +76,15 @@ def pls_result(r: PLSResult) -> dict[str, Any]:
         "construct_correlations": matrix(r.construct_correlations),
         "paths": paths,
         "r_squared": r2,
+        "formative": r.formative,
+        "f_squared": [
+            {"from": row["from"], "to": row["to"], "f2": _num(row["f2"])}
+            for _, row in r.f_squared.iterrows()
+        ],
+        "inner_vif": [
+            {"from": row["from"], "to": row["to"], "vif": _num(row["vif"])}
+            for _, row in r.inner_vif.iterrows()
+        ],
     }
 
 

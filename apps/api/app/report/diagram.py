@@ -173,9 +173,12 @@ def render_diagram(record: dict[str, Any], layout: Layout | None = None) -> byte
     paths = [(p["from"], p["to"]) for p in res["paths"]]
     indicators: dict[str, list[str]] = {n: [] for n in names}
     loadings: dict[str, float | None] = {}
+    weights: dict[str, float | None] = {}
+    formative = set(res.get("formative") or [])
     for o in res["outer"]:
         indicators.setdefault(o["construct"], []).append(o["indicator"])
         loadings[o["indicator"]] = o["loading"]
+        weights[o["indicator"]] = o.get("weight")
     r2 = {r["construct"]: r["r2"] for r in res["r_squared"]}
     coef = {(p["from"], p["to"]): p["coefficient"] for p in res["paths"]}
     pv = {(p["from"], p["to"]): p["p"] for p in boot["paths"]} if boot else {}
@@ -275,7 +278,11 @@ def render_diagram(record: dict[str, Any], layout: Layout | None = None) -> byte
         elif key.startswith("i:"):
             ind = key[2:]
             ld = loadings.get(ind)
-            weak = ld is not None and ld < 0.708
+            weak = (
+                ld is not None
+                and ld < 0.708
+                and not any(ind in indicators.get(c, []) for c in formative)
+            )
             draw.rectangle(
                 [px(x, y), px(x + w, y + h)],
                 fill=RED_FILL if weak else YELLOW_FILL,

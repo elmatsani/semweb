@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 FIXTURES = Path(__file__).parent / "fixtures"
-GOLDEN = ["corp_rep_simple", "mobi_ecsi"]
+GOLDEN = ["corp_rep_simple", "mobi_ecsi", "corp_rep_formative"]
 
 
 def load_fixture(name: str) -> tuple[dict, pd.DataFrame]:

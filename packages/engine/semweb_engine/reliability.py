@@ -59,6 +59,10 @@ def reliability_table(result: PLSResult) -> pd.DataFrame:
         corr = np.corrcoef(x[:, idx], rowvar=False).reshape(len(idx), len(idx))
         lam = result.core.loadings[idx, j]
         w = result.core.weights[idx, j]
+        if c.mode == "formative":
+            # Ukuran reliabilitas/validitas konvergen tidak berlaku untuk konstruk formatif.
+            rows[c.name] = {"alpha": np.nan, "rho_c": np.nan, "rho_a": np.nan, "ave": np.nan}
+            continue
         rows[c.name] = {
             "alpha": cronbach_alpha(corr),
             "rho_c": rho_c(lam),

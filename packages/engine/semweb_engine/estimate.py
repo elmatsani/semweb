@@ -6,8 +6,9 @@ bisa dibandingkan langsung dengan toleransi 1e-6:
 1. Standardisasi indikator (mean 0, SD n-1 = 1); bobot luar awal = 1.
 2. Outer approximation: skor = X·W, distandardisasi.
 3. Inner approximation sesuai skema (path, factor, centroid), distandardisasi.
-4. Update bobot luar Mode A (kovarians indikator dengan proksi dalam), lalu
-   diskalakan agar skor konstruk ber-SD 1.
+4. Update bobot luar: Mode A/reflektif (kovarians indikator dengan proksi dalam) atau
+   Mode B/formatif (regresi berganda proksi dalam pada indikator, seperti
+   ``seminr::mode_B``), lalu diskalakan agar skor konstruk ber-SD 1.
 5. Ulangi sampai jumlah |perubahan bobot| < ``tol`` atau ``max_iter``.
 6. Tahap akhir: loading, koefisien jalur (OLS), R².
 """
@@ -47,6 +48,8 @@ class _Structure:
     inner: np.ndarray  # k x k, inner[i, j] = 1 bila i -> j
     endogenous: list[int]
     antecedents: dict[int, list[int]]
+    # Konstruk formatif (Mode B): indeks konstruk -> indeks indikatornya
+    mode_b: dict[int, list[int]] = field(default_factory=dict)
 
     @classmethod
     def from_spec(cls, spec: ModelSpec) -> _Structure:
@@ -64,7 +67,12 @@ class _Structure:
             inner[idx[p.source], idx[p.target]] = 1.0
         endo = [idx[c] for c in spec.endogenous]
         ante = {j: [idx[a] for a in spec.antecedents(constructs[j])] for j in endo}
-        return cls(constructs, indicators, mask, inner, endo, ante)
+        mode_b = {
+            j: [indicators.index(i) for i in c.indicators]
+            for j, c in enumerate(spec.constructs)
+            if c.mode == "formative"
+        }
+        return cls(constructs, indicators, mask, inner, endo, ante, mode_b)
 
 
 @dataclass
@@ -97,6 +105,16 @@ def _solve(a: np.ndarray, b: np.ndarray) -> np.ndarray:
         raise EstimationError(
             "Matriks singular saat regresi antar konstruk; kemungkinan ada konstruk yang "
             "skornya identik atau berkorelasi sempurna."
+        ) from exc
+
+
+def _solve_block(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    try:
+        return np.linalg.solve(a, b)
+    except np.linalg.LinAlgError as exc:
+        raise EstimationError(
+            "Indikator konstruk formatif berkorelasi sempurna (kolinear) sehingga bobotnya "
+            "tidak bisa dihitung. Hapus salah satu indikator yang identik."
         ) from exc
 
 
@@ -134,6 +152,11 @@ def estimate_core(raw: np.ndarray, st: _Structure, settings: PLSSettings) -> Cor
         last = w
         # Mode A: kovarians indikator (terstandardisasi) dengan proksi dalam
         w = (x.T @ (z - z.mean(axis=0)) / (n - 1)) * st.outer_mask
+        # Mode B: w = R_xx^-1 · cor(x, z) untuk blok formatif
+        for j, items in st.mode_b.items():
+            xb = x[:, items]
+            rxx = xb.T @ xb / (n - 1)
+            w[items, j] = _solve_block(rxx, xb.T @ z[:, j] / (n - 1))
         # skalakan agar skor konstruk punya SD 1
         s = x @ w
         sd = np.sqrt((s * s).sum(axis=0) / max(1, n - 1))
@@ -159,6 +182,27 @@ def estimate_core(raw: np.ndarray, st: _Structure, settings: PLSSettings) -> Cor
         r2[m] = float(beta @ cor[a, j])
 
     return CoreResult(w, loadings, paths, r2, scores, x, it, converged, diff)
+
+
+def _vifs(x: np.ndarray) -> list[float]:
+    """VIF tiap kolom = diagonal invers matriks korelasi."""
+    k = x.shape[1]
+    if k < 2:
+        return [1.0] * k
+    corr = np.corrcoef(x, rowvar=False)
+    try:
+        inv = np.linalg.inv(corr)
+    except np.linalg.LinAlgError:
+        return [float("inf")] * k
+    return [float(v) for v in np.diag(inv)]
+
+
+def _r2(x: np.ndarray, y: np.ndarray) -> float:
+    xc = x - x.mean(axis=0)
+    yc = y - y.mean()
+    beta = np.linalg.lstsq(xc, yc, rcond=None)[0]
+    resid = yc - xc @ beta
+    return float(1 - (resid @ resid) / (yc @ yc))
 
 
 @dataclass
@@ -258,6 +302,72 @@ class PLSResult:
         return pd.DataFrame(rows)
 
     # --------------------------------------------------------- evaluasi
+    @property
+    def formative(self) -> list[str]:
+        return [c.name for c in self.spec.constructs if c.mode == "formative"]
+
+    @cached_property
+    def outer_vif(self) -> pd.Series:
+        """VIF tiap indikator terhadap indikator lain dalam blok yang sama.
+
+        Penting untuk konstruk formatif (kolinearitas indikator). Blok satu indikator = 1.
+        """
+        x = self.core.x
+        out = {}
+        for c in self.spec.constructs:
+            idx = [self.indicators.index(i) for i in c.indicators]
+            out.update(zip(c.indicators, _vifs(x[:, idx]), strict=True))
+        return pd.Series(out, name="vif")
+
+    @cached_property
+    def inner_vif(self) -> pd.DataFrame:
+        """VIF antar prediktor setiap konstruk endogen (kolinearitas inner model).
+
+        Konstruk dengan satu prediktor diberi VIF 1. Bentuk tabel panjang: from, to, vif.
+        """
+        rows = []
+        for j in self._st.endogenous:
+            ante = self._st.antecedents[j]
+            vifs = _vifs(self.core.scores[:, ante])
+            for a, v in zip(ante, vifs, strict=True):
+                rows.append({"from": self.constructs[a], "to": self.constructs[j], "vif": v})
+        return pd.DataFrame(rows, columns=["from", "to", "vif"])
+
+    @cached_property
+    def f_squared(self) -> pd.DataFrame:
+        """Effect size f² tiap jalur: (R²_dengan - R²_tanpa) / (1 - R²_dengan).
+
+        Seperti seminr, R²_tanpa diperoleh dengan mengestimasi ulang model tanpa jalur
+        tersebut. Bila penghapusan jalur membuat konstruk terisolasi (model tidak bisa
+        diestimasi), R²_tanpa dihitung dari skor konstruk model penuh.
+        """
+        r2 = dict(zip(self.r_squared.index, self.r_squared["r2"], strict=True))
+        raw = self.data.frame[self.indicators].to_numpy(dtype=float)
+        idx = {c: i for i, c in enumerate(self.constructs)}
+        rows = []
+        for p in self.spec.paths:
+            dv = p.target
+            with_r2 = r2[dv]
+            others = [a for a in self.spec.antecedents(dv) if a != p.source]
+            without_r2: float
+            if not others:
+                without_r2 = 0.0
+            else:
+                reduced = ModelSpec(self.spec.constructs, [q for q in self.spec.paths if q != p])
+                st = _Structure.from_spec(reduced)
+                isolated = any(
+                    st.inner[i].sum() + st.inner[:, i].sum() == 0 for i in range(len(st.constructs))
+                )
+                if isolated:
+                    sc = self.core.scores
+                    without_r2 = _r2(sc[:, [idx[a] for a in others]], sc[:, idx[dv]])
+                else:
+                    core = estimate_core(raw, st, self.settings)
+                    without_r2 = float(core.r2[st.endogenous.index(st.constructs.index(dv))])
+            f2 = (with_r2 - without_r2) / (1 - with_r2) if with_r2 < 1 else float("nan")
+            rows.append({"from": p.source, "to": dv, "f2": f2})
+        return pd.DataFrame(rows, columns=["from", "to", "f2"])
+
     @cached_property
     def reliability(self) -> pd.DataFrame:
         from .reliability import reliability_table
