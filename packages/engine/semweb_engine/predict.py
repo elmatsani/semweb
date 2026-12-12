@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 
 from .data import PreparedData, prepare_data
-from .errors import EstimationError
+from .errors import EstimationError, ModelError
 from .estimate import PLSSettings, _Structure, estimate_core
 from .model import ModelSpec
 
@@ -137,6 +137,8 @@ def predict_pls(
         if isinstance(data, PreparedData)
         else prepare_data(data, spec, settings.missing, settings.missing_value)
     )
+    if spec.interactions:
+        raise ModelError("PLSpredict belum tersedia untuk model dengan efek moderasi.")
     st = _Structure.from_spec(spec)
     raw = prepared.frame[st.indicators].to_numpy(dtype=float)
     n, p = raw.shape
@@ -243,6 +245,8 @@ def blindfolding(
         if isinstance(data, PreparedData)
         else prepare_data(data, spec, settings.missing, settings.missing_value)
     )
+    if spec.interactions:
+        raise ModelError("Blindfolding belum tersedia untuk model dengan efek moderasi.")
     st = _Structure.from_spec(spec)
     raw = prepared.frame[st.indicators].to_numpy(dtype=float)
     n = raw.shape[0]

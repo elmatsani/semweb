@@ -54,13 +54,14 @@ def reliability_table(result: PLSResult) -> pd.DataFrame:
     """Tabel per konstruk: alpha, rho_c, rho_a, ave."""
     x = result.core.x
     rows = {}
-    for j, c in enumerate(result.spec.constructs):
+    for j, c in enumerate(result.blocks):
         idx = [result.indicators.index(i) for i in c.indicators]
         corr = np.corrcoef(x[:, idx], rowvar=False).reshape(len(idx), len(idx))
         lam = result.core.loadings[idx, j]
         w = result.core.weights[idx, j]
-        if c.mode == "formative":
-            # Ukuran reliabilitas/validitas konvergen tidak berlaku untuk konstruk formatif.
+        if c.mode == "formative" or c.name in result.interaction_constructs:
+            # Ukuran reliabilitas/validitas konvergen tidak berlaku untuk konstruk formatif
+            # maupun konstruk interaksi (moderasi).
             rows[c.name] = {"alpha": np.nan, "rho_c": np.nan, "rho_a": np.nan, "ave": np.nan}
             continue
         rows[c.name] = {

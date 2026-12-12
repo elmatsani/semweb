@@ -71,7 +71,7 @@ def _run_chunk(
     mask = st.outer_mask.astype(bool)
     m = index.shape[0]
     n_paths = len(path_pos[0])
-    p = raw.shape[1]
+    p = int(mask.sum())  # termasuk indikator buatan konstruk interaksi
     paths = np.full((m, n_paths), np.nan)
     loads = np.full((m, p), np.nan)
     weights = np.full((m, p), np.nan)
@@ -136,7 +136,7 @@ def bootstrap(
     )
     original = estimate(prepared, spec, settings)
     st = original._st
-    raw = prepared.frame[st.indicators].to_numpy(dtype=float)
+    raw = prepared.frame[st.base_indicators].to_numpy(dtype=float)
     rows = raw.shape[0]
 
     rng = np.random.default_rng(seed)

@@ -17,11 +17,16 @@ from typing import Any, Literal
 from .errors import ModelError, SyntaxModelError
 
 Mode = Literal["reflective", "formative"]
+InteractionMethod = Literal["two_stage", "product_indicator"]
+
+INTERACTION_METHODS: tuple[str, ...] = ("two_stage", "product_indicator")
+"""Metode efek moderasi: dua tahap (bawaan, Hair et al. 2022) dan product indicator."""
 
 SUPPORTED_MODES: tuple[str, ...] = ("reflective", "formative")
 """Mode yang didukung mesin: reflektif (Mode A) dan formatif (Mode B)."""
 
 _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
+_INTERACTION_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.]*)\*([A-Za-z_][A-Za-z0-9_.]*)$")
 
 
 @dataclass(frozen=True)
@@ -32,6 +37,22 @@ class Construct:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "indicators", tuple(self.indicators))
+
+
+@dataclass(frozen=True)
+class Interaction:
+    """Efek moderasi: ``moderator`` memoderasi pengaruh ``iv``.
+
+    Nama konstruk interaksinya ``iv*moderator``.
+    """
+
+    iv: str
+    moderator: str
+    method: InteractionMethod = "two_stage"
+
+    @property
+    def name(self) -> str:
+        return f"{self.iv}*{self.moderator}"
 
 
 @dataclass(frozen=True)
@@ -47,20 +68,44 @@ class Path:
 class ModelSpec:
     constructs: tuple[Construct, ...]
     paths: tuple[Path, ...] = field(default_factory=tuple)
+    interactions: tuple[Interaction, ...] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "constructs", tuple(self.constructs))
         object.__setattr__(self, "paths", tuple(self.paths))
+        object.__setattr__(self, "interactions", tuple(self.interactions))
 
     # ------------------------------------------------------------------ akses
     @property
     def construct_names(self) -> list[str]:
-        return [c.name for c in self.constructs]
+        """Nama konstruk, termasuk konstruk interaksi (``X*M``) di bagian akhir."""
+        return [c.name for c in self.constructs] + [i.name for i in self.interactions]
 
     @property
     def indicators(self) -> list[str]:
-        """Semua indikator, urut per konstruk."""
+        """Semua indikator data (tanpa indikator buatan konstruk interaksi), urut per konstruk."""
         return [i for c in self.constructs for i in c.indicators]
+
+    @property
+    def blocks(self) -> list[Construct]:
+        """Semua blok pengukuran, termasuk konstruk interaksi dengan indikator buatannya.
+
+        Dua tahap: satu indikator ``X*M_intxn`` (hasil kali skor tahap pertama).
+        Product indicator: hasil kali setiap pasangan indikator ``x*m`` (seperti seminr).
+        """
+        out = list(self.constructs)
+        for it in self.interactions:
+            if it.method == "two_stage":
+                items: tuple[str, ...] = (f"{it.name}_intxn",)
+            else:
+                iv = self.construct(it.iv).indicators
+                mod = self.construct(it.moderator).indicators
+                items = tuple(f"{a}*{b}" for a in iv for b in mod)
+            out.append(Construct(it.name, items, "reflective"))
+        return out
+
+    def interaction(self, name: str) -> Interaction | None:
+        return next((i for i in self.interactions if i.name == name), None)
 
     def construct(self, name: str) -> Construct:
         for c in self.constructs:
@@ -130,6 +175,38 @@ class ModelSpec:
             msgs.append("Model belum punya jalur (inner model).")
 
         known = set(names)
+        base = {c.name for c in self.constructs}
+        seen_int: set[str] = set()
+        for it in self.interactions:
+            label = f"moderasi {it.name}"
+            if it.method not in INTERACTION_METHODS:
+                msgs.append(f"Metode {label} tidak dikenal: {it.method}.")
+            for end in (it.iv, it.moderator):
+                if end not in base:
+                    msgs.append(f"Efek {label} merujuk konstruk '{end}' yang tidak ada.")
+            if it.iv == it.moderator:
+                msgs.append(f"Efek {label}: variabel independen dan moderator harus berbeda.")
+            if it.name in seen_int:
+                msgs.append(f"Efek {label} ditulis lebih dari sekali.")
+            seen_int.add(it.name)
+            targets = [p.target for p in self.paths if p.source == it.name]
+            if not targets:
+                msgs.append(f"Konstruk interaksi {it.name} belum punya jalur ke konstruk tujuan.")
+            for tgt in targets:
+                missing = [
+                    e
+                    for e in (it.iv, it.moderator)
+                    if not any(p.source == e and p.target == tgt for p in self.paths)
+                ]
+                if missing:
+                    msgs.append(
+                        f"Moderasi {it.name} -> {tgt} memerlukan jalur langsung "
+                        + " dan ".join(f"{m} -> {tgt}" for m in missing)
+                        + " (efek utama)."
+                    )
+        for p in self.paths:
+            if self.interaction(p.target):
+                msgs.append(f"Konstruk interaksi {p.target} tidak boleh menjadi tujuan jalur.")
         pairs: set[tuple[str, str]] = set()
         for p in self.paths:
             for end in (p.source, p.target):
@@ -182,6 +259,14 @@ class ModelSpec:
             raw_constructs = data.get("constructs", [])
             id_to_name: dict[str, str] = {}
             constructs = []
+            interactions = [
+                Interaction(
+                    str(ri["iv"]).strip(),
+                    str(ri["moderator"]).strip(),
+                    ri.get("method", "two_stage"),
+                )
+                for ri in data.get("interactions") or []
+            ]
             for rc in raw_constructs:
                 name = str(rc["name"]).strip()
                 if "id" in rc and rc["id"] is not None:
@@ -200,7 +285,7 @@ class ModelSpec:
                 paths.append(Path(id_to_name.get(src, src), id_to_name.get(dst, dst)))
         except (KeyError, TypeError, AttributeError) as exc:
             raise ModelError(f"Format model tidak dikenali: {exc}") from exc
-        return cls(tuple(constructs), tuple(paths))
+        return cls(tuple(constructs), tuple(paths), tuple(interactions))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -209,6 +294,10 @@ class ModelSpec:
                 for c in self.constructs
             ],
             "paths": [{"from": p.source, "to": p.target} for p in self.paths],
+            "interactions": [
+                {"iv": i.iv, "moderator": i.moderator, "method": i.method}
+                for i in self.interactions
+            ],
         }
 
     def to_syntax(self) -> str:
@@ -219,6 +308,9 @@ class ModelSpec:
         lines.append("# inner model")
         for target in self.endogenous:
             lines.append(f"{target} ~ " + " + ".join(self.antecedents(target)))
+        for i in self.interactions:
+            if i.method != "two_stage":
+                lines.append(f"{i.name} := {i.method}")
         return "\n".join(lines)
 
 
@@ -264,8 +356,10 @@ def parse_syntax(text: str) -> ModelSpec:
         # inner model
         Loyalitas ~ Kepuasan
 
-    Operator: ``=~`` reflektif, ``<~`` formatif (belum didukung estimasi),
-    ``~`` jalur struktural (kiri = konstruk tujuan, kanan = prediktor).
+    Operator: ``=~`` reflektif, ``<~`` formatif, ``~`` jalur struktural (kiri = konstruk
+    tujuan, kanan = prediktor). Efek moderasi ditulis sebagai prediktor ``X*M``
+    (mis. ``Y ~ X + M + X*M``); metodenya dua tahap kecuali ditulis
+    ``X*M := product_indicator``.
     Baris boleh dipisah dengan baris baru atau titik koma; ``#`` memulai komentar.
     Konstruk yang muncul lebih dari sekali di sisi kiri ``=~`` digabung indikatornya.
     """
@@ -282,7 +376,22 @@ def parse_syntax(text: str) -> ModelSpec:
             if part.strip():
                 statements.append((lineno, part.strip()))
 
+    methods: dict[str, str] = {}
+    interaction_order: list[str] = []
     for lineno, stmt in statements:
+        if ":=" in stmt:
+            left, _, right = stmt.partition(":=")
+            left, right = left.strip(), right.strip()
+            if not _INTERACTION_RE.match(left) or right not in INTERACTION_METHODS:
+                errors.append(
+                    f"Baris {lineno}: tulis metode moderasi sebagai 'X*M := two_stage' atau "
+                    f"'X*M := product_indicator': '{stmt}'."
+                )
+                continue
+            methods[left] = right
+            if left not in interaction_order:
+                interaction_order.append(left)
+            continue
         if "=~" in stmt:
             op, mode = "=~", "reflective"
         elif "<~" in stmt:
@@ -298,7 +407,16 @@ def parse_syntax(text: str) -> ModelSpec:
         left, _, right = stmt.partition(op)
         left = left.strip()
         terms = [t.strip() for t in right.split("+")]
-        bad = [t for t in [left, *terms] if not _NAME_RE.match(t)]
+        if mode is None:
+            for t in terms:
+                if _INTERACTION_RE.match(t) and t not in interaction_order:
+                    interaction_order.append(t)
+        bad = [
+            t
+            for t in [left, *terms]
+            if not _NAME_RE.match(t)
+            and not (mode is None and t != left and _INTERACTION_RE.match(t))
+        ]
         if bad:
             shown = ", ".join(f"'{b}'" for b in bad)
             errors.append(
@@ -322,4 +440,9 @@ def parse_syntax(text: str) -> ModelSpec:
         raise SyntaxModelError(errors)
 
     constructs = tuple(Construct(n, tuple(blocks[n]), modes[n]) for n in order)
-    return ModelSpec(constructs, tuple(paths))
+    interactions = []
+    for name in interaction_order:
+        m = _INTERACTION_RE.match(name)
+        assert m is not None
+        interactions.append(Interaction(m.group(1), m.group(2), methods.get(name, "two_stage")))  # type: ignore[arg-type]
+    return ModelSpec(constructs, tuple(paths), tuple(interactions))

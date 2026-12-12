@@ -8,7 +8,13 @@ import pandas as pd
 import pytest
 
 FIXTURES = Path(__file__).parent / "fixtures"
-GOLDEN = ["corp_rep_simple", "mobi_ecsi", "corp_rep_formative"]
+GOLDEN = [
+    "corp_rep_simple",
+    "mobi_ecsi",
+    "corp_rep_formative",
+    "mobi_moderation_two_stage",
+    "mobi_moderation_product_indicator",
+]
 
 
 def load_fixture(name: str) -> tuple[dict, pd.DataFrame]:
@@ -18,6 +24,8 @@ def load_fixture(name: str) -> tuple[dict, pd.DataFrame]:
 
 
 def ref_frame(m: dict) -> pd.DataFrame:
+    # jsonlite menulis vektor satu elemen sebagai skalar
+    m = {k: ([v] if k in ("rows", "cols") and isinstance(v, str) else v) for k, v in m.items()}
     values = np.array(
         [[np.nan if v is None else v for v in row] for row in m["values"]], dtype=float
     )

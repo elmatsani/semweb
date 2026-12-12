@@ -202,3 +202,42 @@ def test_formative_model_api_and_report(client):
     assert {row.cells[0].text for row in rel_table.rows[1:]} == {"COMP", "LIKE", "CUSA", "CUSL"}
     assert client.get(f"/api/analyses/{aid}/report.pdf").status_code == 200
     assert client.get(f"/api/analyses/{aid}/export.xlsx").status_code == 200
+
+
+def test_moderation_api_report_and_xlsx(client):
+    import pathlib
+
+    from openpyxl import load_workbook
+
+    fx = pathlib.Path(__file__).parents[3] / "packages/engine/tests/fixtures"
+    csv = (fx / "mobi_moderation_two_stage.csv").read_bytes()
+    ds = client.post("/api/datasets", files={"file": ("mod.csv", csv, "text/csv")}).json()["id"]
+    syntax = (
+        "Image =~ IMAG1 + IMAG2 + IMAG3 + IMAG4 + IMAG5\n"
+        "Expectation =~ CUEX1 + CUEX2 + CUEX3\nValue =~ PERV1 + PERV2\n"
+        "Satisfaction =~ CUSA1 + CUSA2 + CUSA3\n"
+        "Satisfaction ~ Image + Expectation + Value + Image*Expectation"
+    )
+    r = client.post(
+        "/api/analyses/bootstrap",
+        json={"dataset_id": ds, "model": {"syntax": syntax}, "n_boot": 30, "seed": 1},
+    )
+    assert r.status_code == 201, r.text
+    body = r.json()
+    res = body["result"]
+    assert res["interactions"][0]["name"] == "Image*Expectation"
+    assert res["model"]["interactions"][0]["method"] == "two_stage"
+    sl = res["simple_slopes"][0]
+    assert sl["target"] == "Satisfaction" and sl["slope_high"] != sl["slope_low"]
+    assert all(o["construct"] != "Image*Expectation" for o in res["outer"])
+    assert any(p["from"] == "Image*Expectation" for p in body["bootstrap"]["paths"])
+
+    d = client.get(f"/api/analyses/{body['id']}/report.docx")
+    doc = Document(io.BytesIO(d.content))
+    text = "\n".join(p.text for p in doc.paragraphs)
+    assert "Analisis moderasi" in text
+    assert len(doc.inline_shapes) == 2  # diagram model + simple slope
+    x = client.get(f"/api/analyses/{body['id']}/export.xlsx")
+    assert "Moderasi" in load_workbook(io.BytesIO(x.content)).sheetnames
+    p = client.get(f"/api/analyses/{body['id']}/report.pdf")
+    assert p.status_code == 200

@@ -35,6 +35,7 @@ import {
   type DiagramNode,
   type FloatEdge,
 } from './parts'
+import { interactionName, renameConstruct, withInteractionNodes } from '../syntax'
 
 const nodeTypes = { construct: ConstructView, indicator: IndicatorView }
 const edgeTypes = { float: FloatingEdge }
@@ -71,8 +72,14 @@ export function ModelDiagram(props: Props) {
   )
 }
 
-function Diagram({ spec, layout, onLayout, onChange, columns = [], values, height = 520 }: Props) {
+function Diagram({ spec: model, layout, onLayout, onChange, columns = [], values, height = 520 }: Props) {
   const readOnly = !onChange
+  // Konstruk interaksi (moderasi) ikut digambar sebagai elips tanpa indikator.
+  const spec = useMemo(() => withInteractionNodes(model), [model])
+  const interactions = useMemo(
+    () => new Set([...(model.interactions ?? []).map(interactionName), ...spec.constructs.map((c) => c.name).filter((n) => n.includes('*'))]),
+    [model, spec],
+  )
   const flow = useReactFlow()
   const wrapper = useRef<HTMLDivElement>(null)
   const [measured, setMeasured] = useState<Record<string, { width: number; height: number }>>({})
@@ -112,8 +119,9 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
         type: 'construct',
         position: pos,
         data: {
-          label: c.name,
+          label: interactions.has(c.name) ? c.name.replace('*', ' × ') : c.name,
           sub: r2 !== undefined ? `R² = ${fmt(r2)}` : undefined,
+          interaction: interactions.has(c.name),
           readOnly,
           dropTarget: dropOn === c.name,
         },
@@ -138,7 +146,7 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
       })
     }
     return out
-  }, [spec, full, values, readOnly, dropOn, selected, measured])
+  }, [spec, full, values, readOnly, dropOn, selected, measured, interactions])
 
   const edges: FloatEdge[] = useMemo(() => {
     const out: FloatEdge[] = []
@@ -176,11 +184,11 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
         selected: selected === id,
         deletable: !readOnly,
         data: { label, strong: v?.p != null && v.p < 0.05 },
-        style: { strokeWidth: 2 },
+        style: interactions.has(p.from) ? { strokeWidth: 2, strokeDasharray: '6 4' } : { strokeWidth: 2 },
       })
     }
     return out
-  }, [spec, values, readOnly, selected])
+  }, [spec, values, readOnly, selected, interactions])
 
   // ---- perubahan model ----
 
@@ -188,10 +196,13 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
 
   function emit(s: ModelSpec, l: Layout = full) {
     if (l !== full) onLayout(l)
-    onChange?.(s)
+    // Konstruk interaksi hanya untuk tampilan; efek moderasinya disimpan di `interactions`.
+    const constructs = s.constructs.filter((c) => !(c.indicators.length === 0 && interactions.has(c.name)))
+    onChange?.({ ...s, constructs, interactions: s.interactions ?? model.interactions })
   }
 
   function addIndicators(target: string | null, cols: string[], at?: XY) {
+    if (target && interactions.has(target)) target = null
     const fresh = cols.filter((c) => !owner.has(c))
     if (!fresh.length && target === null) return
     if (target) {
@@ -252,16 +263,7 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
     if (names.includes(name)) return
     const l: Layout = {}
     for (const [k, v] of Object.entries(full)) l[k === old ? name : k] = v
-    emit(
-      {
-        constructs: spec.constructs.map((c) => (c.name === old ? { ...c, name } : c)),
-        paths: spec.paths.map((p) => ({
-          from: p.from === old ? name : p.from,
-          to: p.to === old ? name : p.to,
-        })),
-      },
-      l,
-    )
+    emit(renameConstruct(model, old, name), l)
     setSelected(`c:${name}`)
   }
 
@@ -270,6 +272,7 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
     const to = c.target.slice(2)
     if (!c.source.startsWith('c:') || !c.target.startsWith('c:') || from === to) return
     if (spec.paths.some((p) => p.from === from && p.to === to)) return
+    if (interactions.has(to)) return
     emit({ ...spec, paths: [...spec.paths, { from, to }] })
   }
 
@@ -351,7 +354,9 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
   const free = columns.filter((c) => !owner.has(c))
   const groups = new Map<string, string[]>()
   free.forEach((c) => groups.set(prefixOf(c), [...(groups.get(prefixOf(c)) ?? []), c]))
-  const selConstruct = selected?.startsWith('c:') ? spec.constructs.find((c) => `c:${c.name}` === selected) : undefined
+  const selConstruct = selected?.startsWith('c:')
+    ? spec.constructs.find((c) => `c:${c.name}` === selected && !interactions.has(c.name))
+    : undefined
   const selPath = selected?.startsWith('p:') ? spec.paths.find((p) => `p:${pathKey(p.from, p.to)}` === selected) : undefined
   const selIndicator = selected?.startsWith('i:') ? selected.slice(2) : undefined
 

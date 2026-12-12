@@ -4,6 +4,7 @@ import type { Analysis } from '../../api/types'
 import { fmt, fmtP } from '../../components/format'
 import { MatrixTable } from '../../components/MatrixTable'
 import { MediationTab } from './MediationTab'
+import { ModerationTab } from './ModerationTab'
 import { PredictTab } from './PredictTab'
 import { Messages } from '../../components/Messages'
 import { t } from '../../i18n'
@@ -11,7 +12,7 @@ import { ModelDiagram, type DiagramValues } from '../model/diagram/ModelDiagram'
 import { pathKey, type Layout } from '../model/diagram/layout'
 import type { Matrix, ModelSpec } from '../../api/types'
 
-type Tab = 'diagram' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'inner' | 'mediation' | 'predict' | 'boot'
+type Tab = 'diagram' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'inner' | 'moderation' | 'mediation' | 'predict' | 'boot'
 
 const cls = (bad: boolean) => (bad ? 'bad' : undefined)
 const below = (v: number | null | undefined, min: number) => v !== null && v !== undefined && v < min
@@ -59,12 +60,15 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
     'fl',
     'cross',
     'inner',
+    ...((r.simple_slopes?.length ?? 0) > 0 ? (['moderation'] as Tab[]) : []),
     ...((r.indirect_effects?.length ?? 0) > 0 ? (['mediation'] as Tab[]) : []),
-    'predict',
+    ...((r.interactions?.length ?? 0) === 0 ? (['predict'] as Tab[]) : []),
     ...(b ? (['boot'] as Tab[]) : []),
   ]
   const formative = useMemo(() => new Set(r.formative ?? []), [r])
-  const reflective = r.constructs.filter((c) => !formative.has(c))
+  // Konstruk interaksi (moderasi) tidak dinilai reliabilitas/validitas diskriminannya.
+  const interactionNames = useMemo(() => new Set((r.interactions ?? []).map((i) => i.name)), [r])
+  const reflective = r.constructs.filter((c) => !formative.has(c) && !interactionNames.has(c))
   const fl = subMatrix(r.fornell_larcker, reflective)
   const htmt = subMatrix(r.htmt, reflective)
   const f2 = new Map((r.f_squared ?? []).map((x) => [pathKey(x.from, x.to), x.f2]))
@@ -186,7 +190,7 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
               </thead>
               <tbody>
                 {r.reliability
-                  .filter((x) => !formative.has(x.construct))
+                  .filter((x) => !formative.has(x.construct) && !interactionNames.has(x.construct))
                   .map((x) => (
                     <tr key={x.construct}>
                       <td>{x.construct}</td>
@@ -299,6 +303,8 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
           )}
         </>
       )}
+
+      {tab === 'moderation' && <ModerationTab result={r} boot={b} />}
 
       {tab === 'mediation' && <MediationTab result={r} boot={b} />}
 

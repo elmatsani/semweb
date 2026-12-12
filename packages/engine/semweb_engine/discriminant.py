@@ -20,7 +20,7 @@ def htmt(result: PLSResult) -> pd.DataFrame:
     x = result.core.x
     corr = np.abs(np.corrcoef(x, rowvar=False))
     names = result.constructs
-    blocks = [[result.indicators.index(i) for i in c.indicators] for c in result.spec.constructs]
+    blocks = [[result.indicators.index(i) for i in c.indicators] for c in result.blocks]
 
     mono = []
     for b in blocks:
@@ -32,7 +32,7 @@ def htmt(result: PLSResult) -> pd.DataFrame:
         mono.append(float(sub[iu].mean()))
 
     k = len(names)
-    formative = [c.mode == "formative" for c in result.spec.constructs]
+    formative = [c.mode == "formative" for c in result.blocks]
     out = np.full((k, k), np.nan)
     for i in range(k):
         for j in range(i + 1, k):
