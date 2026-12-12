@@ -13,17 +13,17 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from semweb_engine import bootstrap
+from semweb_engine import bootstrap, mga
 from semweb_engine.errors import DataError, EstimationError, ModelError
 from sqlalchemy import func, select
 
 from . import db
 from .config import settings
 from .errors import ApiError, not_found
-from .schemas import BootstrapRequest
-from .serialize import bootstrap_result, pls_result
-from .services import check_bootstrap_limits, prepare
-from .storage import _ID_RE, analyses
+from .schemas import BootstrapRequest, MGARequest
+from .serialize import bootstrap_result, mga_result, pls_result
+from .services import check_bootstrap_limits, from_record, prepare
+from .storage import _ID_RE, analyses, datasets
 
 log = logging.getLogger(__name__)
 
@@ -56,16 +56,54 @@ def submit_bootstrap(req: BootstrapRequest) -> dict[str, Any]:
     """Periksa permintaan, catat pekerjaan, lalu masukkan ke antrean."""
     _, _, _, prepared = prepare(req)  # kesalahan model/data langsung dilaporkan
     check_bootstrap_limits(req, prepared.n)
+    return _enqueue("bootstrap", req.model_dump(mode="json"), req.n_boot)
+
+
+def _check_mga(req: MGARequest):
+    record = analyses.get(req.analysis_id)
+    spec, eng = from_record(record)
+    if spec.interactions:
+        raise ApiError(
+            422,
+            "tidak_didukung",
+            "Analisis multigrup belum mendukung model dengan efek moderasi.",
+        )
+    for n in (req.n_boot, req.n_perm):
+        if n > settings.max_bootstrap:
+            raise ApiError(
+                422,
+                "melebihi_batas",
+                f"Jumlah resampel/permutasi maksimal {settings.max_bootstrap} pada versi ini.",
+            )
+    frame = datasets.load(record["dataset_id"])
+    if len(frame) > settings.max_bootstrap_rows:
+        raise ApiError(
+            422,
+            "melebihi_batas",
+            f"Analisis multigrup dibatasi untuk data maksimal {settings.max_bootstrap_rows} baris.",
+        )
+    if req.group_column not in frame.columns:
+        raise ApiError(422, "kolom_tidak_ada", f"Kolom '{req.group_column}' tidak ada di data.")
+    return record, spec, eng, frame
+
+
+def submit_mga(req: MGARequest) -> dict[str, Any]:
+    """Analisis multigrup lewat antrean (bootstrap dua kelompok + permutasi)."""
+    _check_mga(req)
+    return _enqueue("mga", req.model_dump(mode="json"), 2 * req.n_boot + req.n_perm)
+
+
+def _enqueue(kind: str, request: dict[str, Any], total: int) -> dict[str, Any]:
     job_id = uuid.uuid4().hex
     with db.engine.begin() as conn:
         conn.execute(
             db.jobs.insert().values(
                 id=job_id,
-                kind="bootstrap",
+                kind=kind,
                 status="queued",
-                request=req.model_dump(mode="json"),
+                request=request,
                 done=0,
-                total=req.n_boot,
+                total=total,
             )
         )
     _dispatch(job_id)
@@ -87,7 +125,7 @@ def _dispatch(job_id: str) -> None:
 
 
 def run_job(job_id: str) -> None:
-    """Jalankan satu pekerjaan bootstrap (di worker Celery atau thread lokal)."""
+    """Jalankan satu pekerjaan (bootstrap atau MGA) di worker Celery atau thread lokal."""
     row = _get(job_id)
     if row.status != "queued":
         return
@@ -112,26 +150,10 @@ def run_job(job_id: str) -> None:
             raise Cancelled
 
     try:
-        req = BootstrapRequest.model_validate(row.request)
-        spec, meta, eng, prepared = prepare(req)
-        boot = bootstrap(
-            prepared,
-            spec,
-            eng,
-            n=req.n_boot,
-            seed=req.seed,
-            ci=req.ci,
-            on_progress=progress,
-            n_workers=settings.bootstrap_workers,
-        )
-        record = {
-            "type": "bootstrap",
-            "dataset_id": meta.id,
-            "dataset_filename": meta.filename,
-            "result": pls_result(boot.original),
-            "bootstrap": bootstrap_result(boot),
-        }
-        analysis_id = analyses.put(record)
+        if row.kind == "mga":
+            analysis_id = _run_mga(MGARequest.model_validate(row.request), progress)
+        else:
+            analysis_id = _run_bootstrap(BootstrapRequest.model_validate(row.request), progress)
         _update(
             job_id,
             status="done",
@@ -146,13 +168,53 @@ def run_job(job_id: str) -> None:
     except (EstimationError, ValueError) as e:
         _update(job_id, status="failed", error=str(e), finished_at=db.now())
     except Exception:
-        log.exception("Bootstrap %s gagal", job_id)
+        log.exception("Pekerjaan %s gagal", job_id)
         _update(
             job_id,
             status="failed",
-            error="Terjadi kesalahan saat bootstrapping. Coba lagi atau hubungi admin.",
+            error="Terjadi kesalahan saat menghitung. Coba lagi atau hubungi admin.",
             finished_at=db.now(),
         )
+
+
+def _run_bootstrap(req: BootstrapRequest, progress) -> str:
+    spec, meta, eng, prepared = prepare(req)
+    boot = bootstrap(
+        prepared,
+        spec,
+        eng,
+        n=req.n_boot,
+        seed=req.seed,
+        ci=req.ci,
+        on_progress=progress,
+        n_workers=settings.bootstrap_workers,
+    )
+    record = {
+        "type": "bootstrap",
+        "dataset_id": meta.id,
+        "dataset_filename": meta.filename,
+        "result": pls_result(boot.original),
+        "bootstrap": bootstrap_result(boot),
+    }
+    return analyses.put(record)
+
+
+def _run_mga(req: MGARequest, progress) -> str:
+    record, spec, eng, frame = _check_mga(req)
+    res = mga(
+        frame,
+        spec,
+        req.group_column,
+        req.groups,
+        eng,
+        n_boot=req.n_boot,
+        n_perm=req.n_perm,
+        seed=req.seed,
+        on_progress=progress,
+        n_workers=settings.bootstrap_workers,
+    )
+    analyses.update(req.analysis_id, {**analyses.get(req.analysis_id), "mga": mga_result(res)})
+    return req.analysis_id
 
 
 def cancel(job_id: str) -> dict[str, Any]:

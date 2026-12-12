@@ -34,6 +34,9 @@ semweb/
 - Inner model: path coefficient, R², R² adjusted.
 - Bootstrapping: CI persentil, t, p dua arah; deterministik dengan seed, bisa paralel.
 - Statistik deskriptif (mean, SD, min, median, max, skewness, kurtosis).
+- Analisis multigrup (`mga`): estimasi dan bootstrap per kelompok, uji beda jalur PLS-MGA
+  Henseler (rumus sama dengan `seminr::estimate_pls_mga`), permutasi, t Welch dan parametrik,
+  serta MICOM langkah 2-3.
 
 Contoh:
 
@@ -116,3 +119,11 @@ cd apps/web && npm install && npm run dev
 - [ ] Model formatif (mode B), f² dan VIF
 - [ ] Penyimpanan proyek (PostgreSQL)
 - [ ] Antrean job bootstrapping (Celery + Redis)
+
+## Roadmap Fase 4
+
+- [x] Analisis multigrup (MGA) dan MICOM, misalnya per jenis kelamin
+- [ ] Konstruk orde tinggi (HOC)
+- [ ] Consistent PLS (PLSc)
+- [ ] IPMA (peta kepentingan-kinerja)
+- [ ] Antarmuka berbahasa Inggris

@@ -4,6 +4,7 @@ import type { Analysis } from '../../api/types'
 import { fmt, fmtP } from '../../components/format'
 import { MatrixTable } from '../../components/MatrixTable'
 import { MediationTab } from './MediationTab'
+import { MGATab } from './MGATab'
 import { ModerationTab } from './ModerationTab'
 import { PredictTab } from './PredictTab'
 import { Messages } from '../../components/Messages'
@@ -12,7 +13,7 @@ import { ModelDiagram, type DiagramValues } from '../model/diagram/ModelDiagram'
 import { pathKey, type Layout } from '../model/diagram/layout'
 import type { Matrix, ModelSpec } from '../../api/types'
 
-type Tab = 'diagram' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'inner' | 'moderation' | 'mediation' | 'predict' | 'boot'
+type Tab = 'diagram' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'inner' | 'moderation' | 'mediation' | 'predict' | 'mga' | 'boot'
 
 const cls = (bad: boolean) => (bad ? 'bad' : undefined)
 const below = (v: number | null | undefined, min: number) => v !== null && v !== undefined && v < min
@@ -62,7 +63,7 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
     'inner',
     ...((r.simple_slopes?.length ?? 0) > 0 ? (['moderation'] as Tab[]) : []),
     ...((r.indirect_effects?.length ?? 0) > 0 ? (['mediation'] as Tab[]) : []),
-    ...((r.interactions?.length ?? 0) === 0 ? (['predict'] as Tab[]) : []),
+    ...((r.interactions?.length ?? 0) === 0 ? (['predict', 'mga'] as Tab[]) : []),
     ...(b ? (['boot'] as Tab[]) : []),
   ]
   const formative = useMemo(() => new Set(r.formative ?? []), [r])
@@ -309,6 +310,10 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
       {tab === 'mediation' && <MediationTab result={r} boot={b} />}
 
       {tab === 'predict' && <PredictTab analysis={analysis} onAnalysis={onAnalysis} />}
+
+      {tab === 'mga' && (
+        <MGATab analysis={analysis} onAnalysis={onAnalysis} spec={spec} layout={layout} onLayout={onLayout} />
+      )}
 
       {tab === 'boot' && b && (
         <>

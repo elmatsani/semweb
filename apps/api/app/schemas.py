@@ -58,3 +58,14 @@ class BootstrapRequest(PLSRequest):
     n_boot: int = Field(default=500, ge=10)
     seed: int = Field(default=1, ge=0)
     ci: float = Field(default=0.95, gt=0.5, lt=1)
+
+
+class MGARequest(BaseModel):
+    """Analisis multigrup atas hasil analisis yang sudah ada."""
+
+    analysis_id: str
+    group_column: str = Field(description="Kolom data yang berisi kelompok, mis. jenis_kelamin.")
+    groups: tuple[str, str] = Field(description="Dua label kelompok yang dibandingkan.")
+    n_boot: int = Field(default=500, ge=10, description="Resampel bootstrap per kelompok.")
+    n_perm: int = Field(default=500, ge=10, description="Jumlah permutasi.")
+    seed: int = Field(default=1, ge=0)

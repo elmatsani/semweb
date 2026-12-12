@@ -6,7 +6,7 @@ import math
 from typing import Any
 
 import pandas as pd
-from semweb_engine import BlindfoldResult, BootstrapResult, PLSResult, PredictResult
+from semweb_engine import BlindfoldResult, BootstrapResult, MGAResult, PLSResult, PredictResult
 
 
 def _num(v: Any) -> float | None:
@@ -194,4 +194,43 @@ def predict_result(pred: PredictResult, bf: BlindfoldResult) -> dict[str, Any]:
             for c, r in bf.constructs.iterrows()
         ],
         "warnings": bf.warnings,
+    }
+
+
+def _plain(v: Any) -> Any:
+    if isinstance(v, bool | str) or v is None:
+        return v
+    if hasattr(v, "item"):  # skalar NumPy
+        v = v.item()
+        if isinstance(v, bool):
+            return v
+    return _num(v) if isinstance(v, int | float) else v
+
+
+def mga_result(m: MGAResult) -> dict[str, Any]:
+    return {
+        "group_column": m.group_column,
+        "groups": list(m.groups),
+        "n": list(m.n),
+        "n_boot": m.n_boot,
+        "n_perm": m.n_perm,
+        "seed": m.seed,
+        "paths": [{k: _plain(v) for k, v in row.items()} for row in m.paths.to_dict("records")],
+        "r_squared": [
+            {"construct": str(c), "r2_a": _num(r["r2_a"]), "r2_b": _num(r["r2_b"])}
+            for c, r in m.r_squared.iterrows()
+        ],
+        "outer": [
+            {
+                "indicator": str(label).split(" <- ")[0],
+                "construct": str(label).split(" <- ")[1],
+                **{k: _num(v) for k, v in r.items()},
+            }
+            for label, r in m.outer.iterrows()
+        ],
+        "micom": [
+            {"construct": str(c), **{k: _plain(v) for k, v in r.items()}}
+            for c, r in m.micom.iterrows()
+        ],
+        "warnings": m.warnings,
     }

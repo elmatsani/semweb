@@ -132,6 +132,74 @@ export type PredictResult = {
   warnings: string[]
 }
 
+export type MGAOptions = {
+  group_column: string
+  groups: [string, string]
+  n_boot: number
+  n_perm: number
+  seed: number
+}
+
+export type GroupColumn = { column: string; values: { value: string; count: number }[] }
+
+export type MGAPath = {
+  from: string
+  to: string
+  overall: number | null
+  beta_a: number | null
+  beta_b: number | null
+  diff: number | null
+  se_a: number | null
+  se_b: number | null
+  p_a: number | null
+  p_b: number | null
+  p_henseler: number | null
+  p_henseler_one: number | null
+  t_param: number | null
+  p_param: number | null
+  t_welch: number | null
+  df_welch: number | null
+  p_welch: number | null
+  p_perm: number | null
+}
+
+export type MicomRow = {
+  construct: string
+  c: number | null
+  c_q05: number | null
+  compositional: boolean
+  mean_diff: number | null
+  mean_lo: number | null
+  mean_hi: number | null
+  equal_mean: boolean
+  var_diff: number | null
+  var_lo: number | null
+  var_hi: number | null
+  equal_var: boolean
+  invariance: 'full' | 'partial' | 'none'
+}
+
+export type MGAResult = {
+  group_column: string
+  groups: [string, string]
+  n: [number, number]
+  n_boot: number
+  n_perm: number
+  seed: number
+  paths: MGAPath[]
+  r_squared: { construct: string; r2_a: number | null; r2_b: number | null }[]
+  outer: {
+    indicator: string
+    construct: string
+    loading_a: number | null
+    loading_b: number | null
+    weight_a: number | null
+    weight_b: number | null
+  }[]
+  micom: MicomRow[]
+  warnings: string[]
+}
+
 export type Analysis = {
   id: string
   type: 'pls' | 'bootstrap'
@@ -139,6 +207,7 @@ export type Analysis = {
   result: PLSResult
   bootstrap: BootstrapResult | null
   predict?: PredictResult | null
+  mga?: MGAResult | null
 }
 
 export type Validation = { valid: boolean; problems: string[]; spec: ModelSpec | null }

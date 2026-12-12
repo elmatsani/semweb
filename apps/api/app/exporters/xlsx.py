@@ -339,6 +339,93 @@ def build_workbook(record: dict[str, Any]) -> bytes:
             "PLS lebih baik dari benchmark LM bila RMSE PLS < RMSE LM (Shmueli et al., 2019).",
         )
 
+    mga = record.get("mga")
+    if mga:
+        _mga_sheet(wb.create_sheet("Multigrup"), mga)
+
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+def _mga_sheet(ws: Worksheet, m: dict[str, Any]) -> None:
+    a, b = m["groups"]
+    col = m["group_column"]
+    _table(
+        ws,
+        f"Analisis multigrup: {col} = {a} (n = {m['n'][0]}) vs {col} = {b} (n = {m['n'][1]})",
+        [
+            "Jalur",
+            f"Koef. {a}",
+            f"Koef. {b}",
+            f"Beda ({a} - {b})",
+            f"p {a}",
+            f"p {b}",
+            "p Henseler (2 arah)",
+            "p permutasi",
+            "p Welch",
+            "p parametrik",
+        ],
+        [
+            [
+                f"{r['from']} -> {r['to']}",
+                r["beta_a"],
+                r["beta_b"],
+                r["diff"],
+                r["p_a"],
+                r["p_b"],
+                r["p_henseler"],
+                r["p_perm"],
+                r["p_welch"],
+                r["p_param"],
+            ]
+            for r in m["paths"]
+        ],
+        f"Bootstrap {m['n_boot']} resampel per kelompok, {m['n_perm']} permutasi, seed "
+        f"{m['seed']}. Beda jalur signifikan bila p < 0,05.",
+    )
+    ws.append([])
+    _table(
+        ws,
+        "R² per kelompok",
+        ["Konstruk", f"R² {a}", f"R² {b}"],
+        [[r["construct"], r["r2_a"], r["r2_b"]] for r in m["r_squared"]],
+    )
+    ws.append([])
+    yes = {True: "Ya", False: "Tidak"}
+    inv = {"full": "Penuh", "partial": "Parsial", "none": "Tidak"}
+    _table(
+        ws,
+        "MICOM (invariansi pengukuran)",
+        [
+            "Konstruk",
+            "c",
+            "Kuantil 5% c",
+            "Invarian komposisi",
+            "Beda rata-rata",
+            "Interval 95% rata-rata",
+            "Rata-rata setara",
+            "Beda log varians",
+            "Interval 95% varians",
+            "Varians setara",
+            "Invariansi",
+        ],
+        [
+            [
+                r["construct"],
+                r["c"],
+                r["c_q05"],
+                yes[r["compositional"]],
+                r["mean_diff"],
+                f"[{r['mean_lo']:.3f}; {r['mean_hi']:.3f}]",
+                yes[r["equal_mean"]],
+                r["var_diff"],
+                f"[{r['var_lo']:.3f}; {r['var_hi']:.3f}]",
+                yes[r["equal_var"]],
+                inv[r["invariance"]],
+            ]
+            for r in m["micom"]
+        ],
+        "Langkah 2 (komposisi) wajib terpenuhi agar perbandingan jalur bermakna; "
+        "invariansi penuh juga membolehkan data kelompok digabung (Henseler et al., 2016).",
+    )
