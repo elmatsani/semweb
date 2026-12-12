@@ -63,6 +63,8 @@ export type PLSResult = {
   formative?: string[]
   f_squared?: { from: string; to: string; f2: number | null }[]
   inner_vif?: { from: string; to: string; vif: number | null }[]
+  total_effects?: { from: string; to: string; direct: number | null; indirect: number | null; total: number | null }[]
+  indirect_effects?: { route: string; from: string; through: string[]; to: string; effect: number | null }[]
 }
 
 export type BootRow = {
@@ -84,6 +86,23 @@ export type BootstrapResult = {
   paths: (BootRow & { from: string; to: string })[]
   loadings: (BootRow & { construct: string; indicator: string })[]
   weights?: (BootRow & { construct: string; indicator: string })[]
+  indirect?: (BootRow & { route: string; from: string; through: string[]; to: string })[]
+  total_indirect?: (BootRow & { from: string; to: string })[]
+  total_effects?: (BootRow & { from: string; to: string })[]
+  mediation?: MediationRow[]
+}
+
+export type MediationRow = {
+  route: string
+  from: string
+  through: string[]
+  to: string
+  indirect: number | null
+  indirect_significant: boolean
+  direct: number | null
+  direct_significant: boolean | null
+  type: 'complementary' | 'competitive' | 'indirect_only' | 'direct_only' | 'no_effect'
+  type_label: string
 }
 
 export type Analysis = {

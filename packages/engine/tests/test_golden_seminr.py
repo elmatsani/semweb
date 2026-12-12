@@ -113,3 +113,13 @@ def test_inner_vif(golden):
             # seminr memberi NA untuk satu prediktor; kita memakai 1 (definisi VIF).
             expected = 1.0 if ref is None else ref
             assert ours[(source, target)] == pytest.approx(expected, abs=TOL)
+
+
+def test_total_effects(golden):
+    fx, r = _run(golden)
+    _assert_close(r.total_effects, ref_frame(fx["total_effects"]))
+
+
+def test_total_indirect_effects(golden):
+    fx, r = _run(golden)
+    _assert_close(r.total_indirect_effects, ref_frame(fx["total_indirect_effects"]))

@@ -130,9 +130,12 @@ def _fit(text: str, width: float, bold: bool = False) -> str:
 def _table(block: Table, st, width: float):
     cell = st["cell"]
     n = len(block.headers)
-    first = min(width * 0.32, max(width / n, 3.2 * cm))
-    rest = (width - first) / max(n - 1, 1)
-    widths = [first] + [rest] * (n - 1)
+    if block.col_weights and len(block.col_weights) == n:
+        widths = [width * w / sum(block.col_weights) for w in block.col_weights]
+    else:
+        first = min(width * 0.32, max(width / n, 3.2 * cm))
+        rest = (width - first) / max(n - 1, 1)
+        widths = [first] + [rest] * (n - 1)
     data = [
         [
             Paragraph(f"<b>{_txt(_fit(h, widths[j], True))}</b>", cell)

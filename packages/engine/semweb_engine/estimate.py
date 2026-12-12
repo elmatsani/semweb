@@ -301,6 +301,40 @@ class PLSResult:
         ]
         return pd.DataFrame(rows)
 
+    @cached_property
+    def total_effects(self) -> pd.DataFrame:
+        """Efek total antar konstruk (langsung + semua efek tidak langsung)."""
+        from .effects import total_effects
+
+        return self._frame(total_effects(self.core.paths), self.constructs, self.constructs)
+
+    @cached_property
+    def total_indirect_effects(self) -> pd.DataFrame:
+        """Efek tidak langsung total = efek total - efek langsung."""
+        return self.total_effects - self.path_coefficients
+
+    @cached_property
+    def specific_indirect_effects(self) -> pd.DataFrame:
+        """Efek tidak langsung spesifik tiap rute X -> M ... -> Y.
+
+        Kolom: ``from``, ``through`` (mediator dipisah koma), ``to``, ``effect``;
+        indeks = label rute.
+        """
+        from .effects import indirect_routes
+
+        names = self.constructs
+        rows = [
+            {
+                "from": names[r.source],
+                "through": ", ".join(names[i] for i in r.through),
+                "to": names[r.target],
+                "effect": float(r.effect(self.core.paths)),
+            }
+            for r in indirect_routes(self._st.inner)
+        ]
+        index = [r.label(names) for r in indirect_routes(self._st.inner)]
+        return pd.DataFrame(rows, index=index, columns=["from", "through", "to", "effect"])
+
     # --------------------------------------------------------- evaluasi
     @property
     def formative(self) -> list[str]:

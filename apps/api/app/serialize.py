@@ -85,7 +85,33 @@ def pls_result(r: PLSResult) -> dict[str, Any]:
             {"from": row["from"], "to": row["to"], "vif": _num(row["vif"])}
             for _, row in r.inner_vif.iterrows()
         ],
+        "total_effects": _effect_pairs(r.total_effects, r.path_coefficients),
+        "indirect_effects": [
+            {
+                "route": label,
+                "from": row["from"],
+                "through": [m for m in row["through"].split(", ") if m],
+                "to": row["to"],
+                "effect": _num(row["effect"]),
+            }
+            for label, row in r.specific_indirect_effects.iterrows()
+        ],
     }
+
+
+def _effect_pairs(total: pd.DataFrame, direct: pd.DataFrame) -> list[dict[str, Any]]:
+    """Efek langsung, tidak langsung total, dan total untuk tiap pasangan yang terhubung."""
+    out = []
+    for a in total.index:
+        for b in total.columns:
+            t = float(total.loc[a, b])
+            if t == 0:
+                continue
+            d = float(direct.loc[a, b])
+            out.append(
+                {"from": a, "to": b, "direct": _num(d), "indirect": _num(t - d), "total": _num(t)}
+            )
+    return out
 
 
 def _rows(df: pd.DataFrame, split: str, keys: tuple[str, str]) -> list[dict[str, Any]]:
@@ -108,4 +134,33 @@ def bootstrap_result(b: BootstrapResult) -> dict[str, Any]:
         "paths": _rows(b.paths, " -> ", ("from", "to")),
         "loadings": loadings,
         "weights": weights,
+        "indirect": [
+            {
+                "route": str(label),
+                "from": str(label).split(" -> ")[0],
+                "through": str(label).split(" -> ")[1:-1],
+                "to": str(label).split(" -> ")[-1],
+                **{k: _num(v) for k, v in row.items()},
+            }
+            for label, row in b.indirect.iterrows()
+        ],
+        "total_indirect": _rows(b.total_indirect, " -> ", ("from", "to")),
+        "total_effects": _rows(b.total_effects, " -> ", ("from", "to")),
+        "mediation": [
+            {
+                "route": m["route"],
+                "from": m["from"],
+                "through": [x for x in m["through"].split(", ") if x],
+                "to": m["to"],
+                "indirect": _num(m["indirect"]),
+                "indirect_significant": bool(m["indirect_significant"]),
+                "direct": None if pd.isna(m["direct"]) else _num(m["direct"]),
+                "direct_significant": None
+                if pd.isna(m["direct"])
+                else bool(m["direct_significant"]),
+                "type": m["type"],
+                "type_label": m["type_label"],
+            }
+            for m in b.mediation.to_dict("records")
+        ],
     }
