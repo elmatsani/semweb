@@ -186,6 +186,11 @@ def register(req: RegisterRequest, request: Request, response: Response) -> dict
         users.assign_orphans(row.id)
     if approval:
         return {**_status(None), "pending_approval": True}
+    with db.engine.begin() as conn:
+        conn.execute(
+            db.users.update().where(db.users.c.id == row.id).values(last_login_at=db.now())
+        )
+    row = users.get(row.id)
     _set_session(response, row)
     return _status(row)
 

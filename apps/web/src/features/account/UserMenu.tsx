@@ -3,7 +3,7 @@ import type { User } from '../../api/client'
 import { t } from '../../i18n'
 import { initials } from './initials'
 
-export type MenuAction = 'profile' | 'logout'
+export type MenuAction = 'profile' | 'admin' | 'logout'
 
 /** Tombol akun di bilah atas: nama, peran, dan menu profil/keluar. */
 export function UserMenu({ user, onAction }: { user: User; onAction: (a: MenuAction) => void }) {
@@ -54,6 +54,11 @@ export function UserMenu({ user, onAction }: { user: User; onAction: (a: MenuAct
           <button role="menuitem" onClick={() => pick('profile')}>
             {t('account.profile')}
           </button>
+          {user.role === 'admin' && (
+            <button role="menuitem" onClick={() => pick('admin')}>
+              {t('account.manageUsers')}
+            </button>
+          )}
           <button role="menuitem" className="menu-danger" onClick={() => pick('logout')}>
             {t('auth.logout')}
           </button>
