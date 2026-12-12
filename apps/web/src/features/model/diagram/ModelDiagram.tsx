@@ -19,6 +19,7 @@ import {
   completeLayout,
   CONSTRUCT_H,
   CONSTRUCT_W,
+  higherOrder,
   indicatorPosition,
   indicatorSide,
   pathKey,
@@ -87,6 +88,13 @@ function Diagram({ spec: model, layout, onLayout, onChange, columns = [], values
   const [dropOn, setDropOn] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ name: string; x: number; y: number } | null>(null)
 
+  // Konstruk orde tinggi: dimensinya digambar sebagai panah antar konstruk, bukan indikator.
+  const hoc = useMemo(() => higherOrder(spec), [spec])
+  const dimOf = useMemo(() => {
+    const m = new Map<string, string>()
+    hoc.forEach((dims, h) => dims.forEach((d) => m.set(d, h)))
+    return m
+  }, [hoc])
   const full = useMemo(() => completeLayout(spec, layout), [spec, layout])
   useEffect(() => {
     if (full !== layout) onLayout(full)
@@ -122,6 +130,7 @@ function Diagram({ spec: model, layout, onLayout, onChange, columns = [], values
           label: interactions.has(c.name) ? c.name.replace('*', ' × ') : c.name,
           sub: r2 !== undefined ? `R² = ${fmt(r2)}` : undefined,
           interaction: interactions.has(c.name),
+          higher: hoc.has(c.name),
           readOnly,
           dropTarget: dropOn === c.name,
         },
@@ -129,6 +138,7 @@ function Diagram({ spec: model, layout, onLayout, onChange, columns = [], values
         measured: measured[id],
         deletable: !readOnly,
       })
+      if (hoc.has(c.name)) continue
       const side = indicatorSide(spec, c.name, full)
       c.indicators.forEach((ind, i) => {
         const iid = `i:${ind}`
@@ -146,7 +156,7 @@ function Diagram({ spec: model, layout, onLayout, onChange, columns = [], values
       })
     }
     return out
-  }, [spec, full, values, readOnly, dropOn, selected, measured, interactions])
+  }, [spec, full, values, readOnly, dropOn, selected, measured, interactions, hoc])
 
   const edges: FloatEdge[] = useMemo(() => {
     const out: FloatEdge[] = []
@@ -155,11 +165,12 @@ function Diagram({ spec: model, layout, onLayout, onChange, columns = [], values
         const formative = c.mode === 'formative'
         const loading = formative ? undefined : values?.loadings[ind]
         const weight = formative ? values?.weights?.[ind] : undefined
+        const node = hoc.has(c.name) ? `c:${ind}` : `i:${ind}`
         out.push({
-          id: `l:${ind}`,
+          id: `l:${c.name}:${ind}`,
           type: 'float',
-          source: formative ? `i:${ind}` : `c:${c.name}`,
-          target: formative ? `c:${c.name}` : `i:${ind}`,
+          source: formative ? node : `c:${c.name}`,
+          target: formative ? `c:${c.name}` : node,
           markerEnd: ARROW,
           selectable: false,
           deletable: false,
@@ -167,6 +178,7 @@ function Diagram({ spec: model, layout, onLayout, onChange, columns = [], values
             label: loading !== undefined ? fmt(loading) : weight !== undefined ? fmt(weight) : undefined,
             weak: loading !== undefined && loading < 0.708,
           },
+          style: hoc.has(c.name) ? { strokeWidth: 2, strokeDasharray: '2 4' } : undefined,
         })
       }
     }
@@ -188,7 +200,7 @@ function Diagram({ spec: model, layout, onLayout, onChange, columns = [], values
       })
     }
     return out
-  }, [spec, values, readOnly, selected, interactions])
+  }, [spec, values, readOnly, selected, interactions, hoc])
 
   // ---- perubahan model ----
 
@@ -250,6 +262,30 @@ function Diagram({ spec: model, layout, onLayout, onChange, columns = [], values
       ...spec,
       constructs: spec.constructs.map((c) => ({ ...c, indicators: c.indicators.filter((i) => i !== ind) })),
     })
+  }
+
+  /** Jadikan ``name`` dimensi konstruk orde tinggi ``target`` ('' = lepas, '+' = HOC baru). */
+  function setDimension(name: string, target: string) {
+    let constructs = spec.constructs.map((c) =>
+      hoc.has(c.name) ? { ...c, indicators: c.indicators.filter((i) => i !== name) } : c,
+    )
+    let l = full
+    if (target === '+') {
+      const hocName = uniqueName(t('diagram.hocName'), names)
+      const me = full[name] ?? { x: 0, y: 0 }
+      constructs = [...constructs, { name: hocName, mode: 'reflective', indicators: [name] }]
+      l = { ...full, [hocName]: { x: me.x + 260, y: me.y } }
+      target = hocName
+    } else if (target) {
+      constructs = constructs.map((c) => (c.name === target ? { ...c, indicators: [...c.indicators, name] } : c))
+    }
+    // Dimensi tidak punya jalur sendiri: jalurnya dipindah ke konstruk orde tinggi.
+    const paths = target
+      ? spec.paths
+          .map((p) => ({ from: p.from === name ? target : p.from, to: p.to === name ? target : p.to }))
+          .filter((p, i, all) => p.from !== p.to && all.findIndex((q) => q.from === p.from && q.to === p.to) === i)
+      : spec.paths
+    emit({ ...spec, constructs, paths }, l)
   }
 
   function removePath(from: string, to: string) {
@@ -518,6 +554,10 @@ function Diagram({ spec: model, layout, onLayout, onChange, columns = [], values
               }
               onRemoveIndicator={removeIndicator}
               onDelete={() => removeConstruct(selConstruct.name)}
+              higher={hoc.has(selConstruct.name)}
+              hocOptions={[...hoc.keys()].filter((h) => h !== selConstruct.name)}
+              dimensionOf={dimOf.get(selConstruct.name) ?? ''}
+              onDimensionOf={(h) => setDimension(selConstruct.name, h)}
             />
           ) : selPath ? (
             <div className="row">
@@ -562,6 +602,10 @@ function ConstructPanel(p: {
   onMode: (m: ConstructMode) => void
   onRemoveIndicator: (i: string) => void
   onDelete: () => void
+  higher: boolean
+  hocOptions: string[]
+  dimensionOf: string
+  onDimensionOf: (h: string) => void
 }) {
   const [draft, setDraft] = useState(p.name)
   const clean = draft.trim().replace(/\s+/g, '_')
@@ -611,6 +655,22 @@ function ConstructPanel(p: {
         ))}
         {!p.indicators.length && <span className="hint small">{t('diagram.noIndicators')}</span>}
       </div>
+      {p.higher ? (
+        <p className="hint small">{t('diagram.hocHint')}</p>
+      ) : (
+        <label className="row hoc-picker">
+          <span className="hint small">{t('diagram.dimensionOf')}</span>
+          <select value={p.dimensionOf} onChange={(e) => p.onDimensionOf(e.target.value)}>
+            <option value="">{t('diagram.dimensionNone')}</option>
+            {p.hocOptions.map((h) => (
+              <option key={h} value={h}>
+                {h}
+              </option>
+            ))}
+            <option value="+">{t('diagram.dimensionNew')}</option>
+          </select>
+        </label>
+      )}
     </div>
   )
 }

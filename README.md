@@ -37,6 +37,8 @@ semweb/
 - Analisis multigrup (`mga`): estimasi dan bootstrap per kelompok, uji beda jalur PLS-MGA
   Henseler (rumus sama dengan `seminr::estimate_pls_mga`), permutasi, t Welch dan parametrik,
   serta MICOM langkah 2-3.
+- Konstruk orde tinggi (HOC) orde kedua dengan metode dua tahap seperti `seminr`
+  (`Kualitas =~ Keandalan + Empati`, atau `<~` untuk HOC formatif).
 
 Contoh:
 
@@ -123,7 +125,7 @@ cd apps/web && npm install && npm run dev
 ## Roadmap Fase 4
 
 - [x] Analisis multigrup (MGA) dan MICOM, misalnya per jenis kelamin
-- [ ] Konstruk orde tinggi (HOC)
+- [x] Konstruk orde tinggi (HOC), metode dua tahap, reflektif atau formatif
 - [ ] Consistent PLS (PLSc)
 - [ ] IPMA (peta kepentingan-kinerja)
 - [ ] Antarmuka berbahasa Inggris

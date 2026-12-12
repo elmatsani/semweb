@@ -241,3 +241,33 @@ def test_moderation_api_report_and_xlsx(client):
     assert "Moderasi" in load_workbook(io.BytesIO(x.content)).sheetnames
     p = client.get(f"/api/analyses/{body['id']}/report.pdf")
     assert p.status_code == 200
+
+
+def test_higher_order_model_report(client):
+    import json
+
+    from conftest import FIXTURES
+
+    from app.report import make_report
+    from app.storage import analyses
+
+    fx = json.loads((FIXTURES / "mobi_hoc_mode_b.json").read_text())
+    csv = (FIXTURES / "mobi_hoc_mode_b.csv").read_bytes()
+    ds = client.post("/api/datasets", files={"file": ("hoc.csv", csv, "text/csv")}).json()["id"]
+    r = client.post(
+        "/api/analyses/bootstrap",
+        json={"dataset_id": ds, "model": {"syntax": fx["syntax"]}, "n_boot": 20},
+    )
+    assert r.status_code == 201, r.text
+    a = r.json()
+    hoc = a["result"]["higher_order"]
+    assert hoc == [{"name": "Citra", "dimensions": ["Image", "Expectation"], "mode": "formative"}]
+    assert any(
+        o["indicator"] == "Image" and o["construct"] == "Citra" for o in a["result"]["outer"]
+    )
+    report = make_report(analyses.get(a["id"]), None)
+    text = " ".join(getattr(b, "text", "") for b in report.blocks)
+    assert "orde tinggi" in text
+    for fmt in ("docx", "pdf"):
+        assert client.get(f"/api/analyses/{a['id']}/report.{fmt}").status_code == 200
+    assert client.get(f"/api/analyses/{a['id']}/export.xlsx").status_code == 200

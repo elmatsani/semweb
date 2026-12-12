@@ -183,7 +183,10 @@ def render_diagram(record: dict[str, Any], layout: Layout | None = None) -> byte
     coef = {(p["from"], p["to"]): p["coefficient"] for p in res["paths"]}
     pv = {(p["from"], p["to"]): p["p"] for p in boot["paths"]} if boot else {}
 
-    auto = auto_layout(names, paths)
+    hoc = {h["name"]: h["dimensions"] for h in res.get("higher_order") or []}
+    # Hubungan dimensi -> konstruk orde tinggi ikut menentukan tata letak.
+    layout_paths = paths + [(d, h) for h, dims in hoc.items() for d in dims]
+    auto = auto_layout(names, layout_paths)
     lay: Layout = {}
     for n in names:
         given = (layout or {}).get(n)
@@ -200,8 +203,8 @@ def render_diagram(record: dict[str, Any], layout: Layout | None = None) -> byte
     boxes: dict[str, tuple[float, float, float, float]] = {}
     for n in names:
         boxes["c:" + n] = (lay[n]["x"], lay[n]["y"], CONSTRUCT_W, CONSTRUCT_H)
-        side = _side(n, paths, lay)
-        inds = indicators.get(n, [])
+        side = _side(n, layout_paths, lay)
+        inds = [] if n in hoc else indicators.get(n, [])
         for i, ind in enumerate(inds):
             x, y = _indicator_pos(lay[n], side, i, len(inds))
             boxes["i:" + ind] = (x, y, INDICATOR_W, INDICATOR_H)
@@ -242,7 +245,14 @@ def render_diagram(record: dict[str, Any], layout: Layout | None = None) -> byte
         if label:
             labels.append(((x1 + x2) / 2, (y1 + y2) / 2, label, font))
 
+    for h, dims in hoc.items():
+        for d in dims:
+            val = weights.get(d) if h in formative else loadings.get(d)
+            src, dst = ("c:" + d, "c:" + h) if h in formative else ("c:" + h, "c:" + d)
+            arrow(src, dst, BLUE, 1.2, num(val) if val is not None else None, f_small)
     for n in names:
+        if n in hoc:
+            continue
         for ind in indicators.get(n, []):
             ld = loadings.get(ind)
             weak = ld is not None and ld < 0.708
@@ -265,7 +275,10 @@ def render_diagram(record: dict[str, Any], layout: Layout | None = None) -> byte
         if key.startswith("c:"):
             n = key[2:]
             draw.ellipse(
-                [px(x, y), px(x + w, y + h)], fill=BLUE_FILL, outline=BLUE, width=2 * SCALE
+                [px(x, y), px(x + w, y + h)],
+                fill=BLUE_FILL,
+                outline=BLUE,
+                width=(4 if n in hoc else 2) * SCALE,
             )
             lines = _wrap_name(draw, n, f_name, (w - 16) * SCALE)
             sub = f"R² = {num(r2[n])}" if n in r2 and r2[n] is not None else None

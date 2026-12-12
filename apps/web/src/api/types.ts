@@ -64,6 +64,8 @@ export type PLSResult = {
   paths: { from: string; to: string; coefficient: number }[]
   r_squared: { construct: string; r2: number; r2_adj: number }[]
   formative?: string[]
+  /** Konstruk orde tinggi (dua tahap) beserta dimensinya. */
+  higher_order?: { name: string; dimensions: string[]; mode: 'reflective' | 'formative' }[]
   f_squared?: { from: string; to: string; f2: number | null }[]
   inner_vif?: { from: string; to: string; vif: number | null }[]
   interactions?: { name: string; iv: string; moderator: string; method: InteractionMethod }[]

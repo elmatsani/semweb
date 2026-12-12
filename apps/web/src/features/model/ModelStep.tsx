@@ -161,6 +161,23 @@ export function ModelStep({ columns, datasetId, spec, onChange: setSpec, onValid
                   ))}
                 {!columns.length && <span className="hint">{t('model.noData')}</span>}
               </div>
+              {names.length > 2 && (
+                <div className="chips">
+                  <span className="hint small">{t('model.dimensions')}</span>
+                  {names
+                    .filter((n) => n !== c.name && (!used.has(n) || used.get(n) === c.name))
+                    .map((n) => (
+                      <label key={n} className={c.indicators.includes(n) ? 'chip on' : 'chip'}>
+                        <input
+                          type="checkbox"
+                          checked={c.indicators.includes(n)}
+                          onChange={() => toggleIndicator(idx, n)}
+                        />
+                        {n}
+                      </label>
+                    ))}
+                </div>
+              )}
             </div>
           ))}
           <button onClick={addConstruct}>{t('model.addConstruct')}</button>

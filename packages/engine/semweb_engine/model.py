@@ -83,8 +83,31 @@ class ModelSpec:
 
     @property
     def indicators(self) -> list[str]:
-        """Semua indikator data (tanpa indikator buatan konstruk interaksi), urut per konstruk."""
-        return [i for c in self.constructs for i in c.indicators]
+        """Semua indikator data (tanpa indikator buatan konstruk interaksi dan tanpa dimensi
+        konstruk orde tinggi), urut per konstruk."""
+        hoc = set(self.higher_order)
+        return [i for c in self.constructs if c.name not in hoc for i in c.indicators]
+
+    @property
+    def higher_order(self) -> list[str]:
+        """Konstruk orde tinggi (HOC): semua "indikatornya" adalah konstruk lain (dimensi).
+
+        Diestimasi dengan metode dua tahap (Becker et al., 2012; seperti ``seminr``):
+        tahap 1 memakai dimensi (konstruk orde rendah) sebagai pengganti HOC di model
+        struktural, tahap 2 memakai skor dimensi sebagai indikator HOC.
+        """
+        names = {c.name for c in self.constructs}
+        return [
+            c.name
+            for c in self.constructs
+            if c.indicators and all(i in names and i != c.name for i in c.indicators)
+        ]
+
+    @property
+    def dimensions(self) -> dict[str, str]:
+        """Dimensi (konstruk orde rendah) -> konstruk orde tinggi pemiliknya."""
+        hoc = set(self.higher_order)
+        return {i: c.name for c in self.constructs if c.name in hoc for i in c.indicators}
 
     @property
     def blocks(self) -> list[Construct]:
@@ -144,6 +167,8 @@ class ModelSpec:
                 msgs.append(f"Nama konstruk '{n}' dipakai lebih dari sekali.")
             seen.add(n)
 
+        hocs = set(self.higher_order)
+        dims = self.dimensions
         owner: dict[str, str] = {}
         for c in self.constructs:
             if not c.name.strip():
@@ -168,11 +193,33 @@ class ModelSpec:
                         f"('{owner[ind]}' dan '{c.name}')."
                     )
                 owner.setdefault(ind, c.name)
-                if ind in seen:
+                if ind in seen and c.name not in hocs:
                     msgs.append(f"'{ind}' dipakai sebagai nama konstruk sekaligus indikator.")
 
         if not self.paths:
             msgs.append("Model belum punya jalur (inner model).")
+
+        for h in hocs:
+            items = self.construct(h).indicators
+            if len(items) < 2:
+                msgs.append(f"Konstruk orde tinggi '{h}' membutuhkan minimal dua dimensi.")
+            for d in items:
+                if d in hocs:
+                    msgs.append(
+                        f"Dimensi '{d}' dari '{h}' juga konstruk orde tinggi; SEMWEB baru "
+                        "mendukung dua tingkat (orde kedua)."
+                    )
+        for d, h in dims.items():
+            for p in self.paths:
+                if d in (p.source, p.target):
+                    msgs.append(
+                        f"Jalur {p.label()} tidak diperbolehkan: '{d}' adalah dimensi dari "
+                        f"konstruk orde tinggi '{h}'. Tulis jalurnya ke/dari '{h}'."
+                    )
+        if hocs and self.interactions:
+            msgs.append(
+                "Efek moderasi belum bisa digabung dengan konstruk orde tinggi pada versi ini."
+            )
 
         known = set(names)
         base = {c.name for c in self.constructs}
@@ -221,7 +268,7 @@ class ModelSpec:
         if self.paths:
             connected = {p.source for p in self.paths} | {p.target for p in self.paths}
             for n in names:
-                if n not in connected:
+                if n not in connected and n not in dims:
                     msgs.append(f"Konstruk '{n}' tidak terhubung ke jalur mana pun.")
 
         cycle = _find_cycle(

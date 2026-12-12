@@ -63,15 +63,22 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
     'inner',
     ...((r.simple_slopes?.length ?? 0) > 0 ? (['moderation'] as Tab[]) : []),
     ...((r.indirect_effects?.length ?? 0) > 0 ? (['mediation'] as Tab[]) : []),
-    ...((r.interactions?.length ?? 0) === 0 ? (['predict', 'mga'] as Tab[]) : []),
+    ...((r.interactions?.length ?? 0) === 0 && (r.higher_order?.length ?? 0) === 0 ? (['predict'] as Tab[]) : []),
+    ...((r.interactions?.length ?? 0) === 0 ? (['mga'] as Tab[]) : []),
     ...(b ? (['boot'] as Tab[]) : []),
   ]
   const formative = useMemo(() => new Set(r.formative ?? []), [r])
   // Konstruk interaksi (moderasi) tidak dinilai reliabilitas/validitas diskriminannya.
   const interactionNames = useMemo(() => new Set((r.interactions ?? []).map((i) => i.name)), [r])
   const reflective = r.constructs.filter((c) => !formative.has(c) && !interactionNames.has(c))
-  const fl = subMatrix(r.fornell_larcker, reflective)
-  const htmt = subMatrix(r.htmt, reflective)
+  // HOC dan dimensinya sendiri memang berkorelasi tinggi: tidak dinilai validitas diskriminannya.
+  const hocPairs = new Set((r.higher_order ?? []).flatMap((h) => h.dimensions.flatMap((d) => [`${h.name}|${d}`, `${d}|${h.name}`])))
+  const maskHoc = (m: Matrix): Matrix => ({
+    ...m,
+    values: m.values.map((row, i) => row.map((v, j) => (hocPairs.has(`${m.rows[i]}|${m.cols[j]}`) ? null : v))),
+  })
+  const fl = maskHoc(subMatrix(r.fornell_larcker, reflective))
+  const htmt = maskHoc(subMatrix(r.htmt, reflective))
   const f2 = new Map((r.f_squared ?? []).map((x) => [pathKey(x.from, x.to), x.f2]))
   const innerVif = (r.inner_vif ?? []).filter((v) => (r.inner_vif ?? []).filter((w) => w.to === v.to).length > 1)
   const bootWeights = (b?.weights ?? []).filter((w) => formative.has(w.construct))
@@ -178,6 +185,13 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
         <>
           <p className="hint">{t('res.rel.hint')}</p>
           {formative.size > 0 && <p className="hint">{t('res.formativeNote', { names: [...formative].join(', ') })}</p>}
+          {(r.higher_order?.length ?? 0) > 0 && (
+            <p className="hint">
+              {t('res.hocNote', {
+                items: (r.higher_order ?? []).map((h) => `${h.name} (${h.dimensions.join(', ')})`).join('; '),
+              })}
+            </p>
+          )}
           <div className="table-wrap">
             <table>
               <thead>
