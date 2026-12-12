@@ -10,7 +10,7 @@ import { LoginView } from './features/auth/LoginView'
 import { ProjectBar, type SaveStatus } from './features/project/ProjectBar'
 import { Messages } from './components/Messages'
 import { ResultsView } from './features/results/ResultsView'
-import { t } from './i18n'
+import { language, LANGUAGES, setLanguage, t, type Language } from './i18n'
 
 type Health = { status: string; engine_version: string }
 
@@ -19,6 +19,8 @@ const LAST_PROJECT = 'semweb:last-project'
 
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null)
+  // Mengganti bahasa cukup memicu render ulang; teks dibaca lewat t() saat render.
+  const [lang, setLang] = useState<Language>(language())
   const [offline, setOffline] = useState(false)
   const [dataset, setDataset] = useState<Dataset | null>(null)
   const [spec, setSpec] = useState<ModelSpec>(emptySpec)
@@ -171,11 +173,30 @@ export default function App() {
       <header>
         <h1>{t('app.title')}</h1>
         <p className="tagline">{t('app.tagline')}</p>
-        {auth?.required && (
-          <button className="link logout" onClick={() => void logout()}>
-            {t('auth.logout')}
-          </button>
-        )}
+        <div className="header-tools">
+          <label className="lang-switch">
+            <span className="sr-only">{t('lang.label')}</span>
+            <select
+              value={lang}
+              onChange={(e) => {
+                const next = e.target.value as Language
+                setLanguage(next)
+                setLang(next)
+              }}
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l} value={l}>
+                  {l === 'id' ? 'Bahasa Indonesia' : 'English'}
+                </option>
+              ))}
+            </select>
+          </label>
+          {auth?.required && (
+            <button className="link" onClick={() => void logout()}>
+              {t('auth.logout')}
+            </button>
+          )}
+        </div>
         {offline && <p className="msg msg-error">{t('status.error')}</p>}
       </header>
       <ProjectBar

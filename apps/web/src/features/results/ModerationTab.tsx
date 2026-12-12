@@ -1,6 +1,6 @@
 import type { BootstrapResult, PLSResult, SimpleSlope } from '../../api/types'
 import { fmt, fmtP } from '../../components/format'
-import { t } from '../../i18n'
+import { formatNumber, t } from '../../i18n'
 
 const LEVELS = [
   { key: 'low', color: '#b42318', dash: '7 5' },
@@ -33,7 +33,7 @@ function SlopePlot({ s }: { s: SimpleSlope }) {
         <g key={v}>
           <line x1={px(-1)} x2={px(1)} y1={py(v)} y2={py(v)} stroke="#e2e8f0" />
           <text x={px(-1) - 6} y={py(v)} textAnchor="end" dominantBaseline="middle" className="tick">
-            {v.toFixed(2).replace('.', ',')}
+            {formatNumber(v, 2)}
           </text>
         </g>
       ))}

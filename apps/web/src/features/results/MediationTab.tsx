@@ -67,7 +67,7 @@ export function MediationTab({ result, boot }: Props) {
                   <td>{fmtP(b?.p)}</td>
                   <td>{b ? `[${fmt(b.ci_lower)}; ${fmt(b.ci_upper)}]` : '–'}</td>
                   <td>{m.direct === null ? '–' : fmt(m.direct)}</td>
-                  <td className="text wrap">{m.type_label}</td>
+                  <td className="text wrap">{t(`res.med.kind.${m.type}`)}</td>
                 </tr>
               )
             })}

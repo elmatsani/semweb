@@ -4,7 +4,7 @@
   "status.error": "Server belum bisa dihubungi. Pastikan API berjalan.",
   "status.engine": "mesin PLS versi {version}",
   "status.build": "tampilan dibuat {date} UTC",
-  "footer.note": "Versi pengembangan Fase 2",
+  "footer.note": "Versi pengembangan",
   "common.delete": "Hapus",
   "common.save": "Simpan",
   "common.cancel": "Batal",
@@ -264,5 +264,18 @@
   "res.ipma.importance": "Kepentingan",
   "res.ipma.performance": "Performa (0–100)",
   "res.ipma.priority": "prioritas perbaikan",
-  "res.ipma.mapLabel": "Peta kepentingan-kinerja"
+  "res.ipma.mapLabel": "Peta kepentingan-kinerja",
+  "status.network": "Tidak bisa terhubung ke server.",
+  "data.type.numerik": "numerik",
+  "data.type.teks": "teks",
+  "lang.label": "Bahasa",
+  "res.med.kind.complementary": "Mediasi parsial komplementer",
+  "res.med.kind.competitive": "Mediasi parsial kompetitif",
+  "res.med.kind.indirect_only": "Mediasi penuh (indirect-only)",
+  "res.med.kind.direct_only": "Tidak ada mediasi (direct-only)",
+  "res.med.kind.no_effect": "Tidak ada efek (no-effect)",
+  "res.pred.q2.none": "tidak relevan",
+  "res.pred.q2.small": "kecil",
+  "res.pred.q2.medium": "sedang",
+  "res.pred.q2.large": "besar"
 }
