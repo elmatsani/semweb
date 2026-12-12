@@ -1,4 +1,14 @@
-import type { Analysis, AnalysisSettings, Dataset, Matrix, ModelSpec, Validation } from './types'
+import type {
+  Analysis,
+  AnalysisSettings,
+  Dataset,
+  Matrix,
+  ModelSpec,
+  Project,
+  ProjectState,
+  ProjectSummary,
+  Validation,
+} from './types'
 
 export class ApiError extends Error {
   messages: string[]
@@ -85,6 +95,27 @@ export const api = {
       '/api/analyses/bootstrap',
       json({ dataset_id: datasetId, model: { spec }, settings, n_boot: nBoot, seed }),
     )
+  },
+  getDataset(id: string): Promise<Dataset> {
+    return request(`/api/datasets/${id}`)
+  },
+  getAnalysis(id: string): Promise<Analysis> {
+    return request(`/api/analyses/${id}`)
+  },
+  listProjects(): Promise<ProjectSummary[]> {
+    return request('/api/projects')
+  },
+  getProject(id: string): Promise<Project> {
+    return request(`/api/projects/${id}`)
+  },
+  createProject(name: string, state: ProjectState): Promise<Project> {
+    return request('/api/projects', json({ name, state }))
+  },
+  updateProject(id: string, body: { name?: string; state?: ProjectState }): Promise<Project> {
+    return request(`/api/projects/${id}`, { ...json(body), method: 'PUT' })
+  },
+  deleteProject(id: string): Promise<void> {
+    return request(`/api/projects/${id}`, { method: 'DELETE' })
   },
   exportUrl(analysisId: string): string {
     return `/api/analyses/${analysisId}/export.xlsx`

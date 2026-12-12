@@ -95,3 +95,24 @@ export type Analysis = {
 }
 
 export type Validation = { valid: boolean; problems: string[]; spec: ModelSpec | null }
+
+/** Isi proyek yang disimpan: semua yang perlu untuk melanjutkan pekerjaan. */
+export type ProjectState = {
+  dataset_id: string | null
+  analysis_id: string | null
+  spec: ModelSpec
+  layout: Record<string, unknown>
+  settings: AnalysisSettings
+  n_boot: number
+  seed: number
+}
+
+export type ProjectSummary = {
+  id: string
+  name: string
+  created_at: string
+  updated_at: string
+  dataset: { id: string; filename: string; n_rows: number } | null
+}
+
+export type Project = ProjectSummary & { state: Partial<ProjectState> }

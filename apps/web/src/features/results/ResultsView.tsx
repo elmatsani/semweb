@@ -262,7 +262,7 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
                   <thead>
                     <tr>
                       <th>{t('res.predictor')}</th>
-                      <th>{t('res.target')}</th>
+                      <th className="text">{t('res.target')}</th>
                       <th>VIF</th>
                     </tr>
                   </thead>
@@ -270,7 +270,7 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
                     {innerVif.map((v) => (
                       <tr key={`${v.from}->${v.to}`}>
                         <td>{v.from}</td>
-                        <td>{v.to}</td>
+                        <td className="text">{v.to}</td>
                         <td className={cls((v.vif ?? 0) >= 5)}>{fmt(v.vif)}</td>
                       </tr>
                     ))}

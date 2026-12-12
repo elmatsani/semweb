@@ -12,7 +12,10 @@ os.environ.setdefault("SEMWEB_BOOTSTRAP_WORKERS", "1")
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app import db  # noqa: E402
 from app.main import app  # noqa: E402
+
+db.init_db()
 
 FIXTURES = Path(__file__).resolve().parents[3] / "packages" / "engine" / "tests" / "fixtures"
 

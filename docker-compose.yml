@@ -13,7 +13,11 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
+      SEMWEB_DATABASE_URL: postgresql+psycopg://semweb:${SEMWEB_DB_PASSWORD:-semweb}@db:5432/semweb
       SEMWEB_PASSWORD: ${SEMWEB_PASSWORD:-}
       SEMWEB_SECRET_KEY: ${SEMWEB_SECRET_KEY:-}
       SEMWEB_COOKIE_SECURE: ${SEMWEB_COOKIE_SECURE:-0}
@@ -23,6 +27,22 @@ services:
       SEMWEB_BOOTSTRAP_WORKERS: ${SEMWEB_BOOTSTRAP_WORKERS:-}
     volumes:
       - semweb-data:/data
+
+  # Basis data proyek dan hasil analisis. Tidak dibuka ke luar kontainer.
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: semweb
+      POSTGRES_PASSWORD: ${SEMWEB_DB_PASSWORD:-semweb}
+      POSTGRES_DB: semweb
+    volumes:
+      - semweb-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U semweb -d semweb"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   web:
     build:
@@ -52,5 +72,6 @@ services:
 
 volumes:
   semweb-data:
+  semweb-db:
   caddy-data:
   caddy-config:

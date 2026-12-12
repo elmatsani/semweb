@@ -1,16 +1,21 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, SESSION_EXPIRED, type AuthStatus } from './api/client'
-import type { Analysis, Dataset, ModelSpec } from './api/types'
+import type { Analysis, AnalysisSettings, Dataset, ModelSpec, ProjectState } from './api/types'
 import { AnalysisStep } from './features/analysis/AnalysisStep'
 import { DataStep } from './features/data/DataStep'
 import { ModelStep } from './features/model/ModelStep'
 import type { Layout } from './features/model/diagram/layout'
 import { emptySpec } from './features/model/syntax'
 import { LoginView } from './features/auth/LoginView'
+import { ProjectBar, type SaveStatus } from './features/project/ProjectBar'
+import { Messages } from './components/Messages'
 import { ResultsView } from './features/results/ResultsView'
 import { t } from './i18n'
 
 type Health = { status: string; engine_version: string }
+
+const defaultSettings: AnalysisSettings = { weighting: 'path', missing: 'mean', missing_value: null }
+const LAST_PROJECT = 'semweb:last-project'
 
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null)
@@ -21,6 +26,103 @@ export default function App() {
   const [layout, setLayout] = useState<Layout>({})
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [auth, setAuth] = useState<AuthStatus | null>(null)
+  const [settings, setSettings] = useState<AnalysisSettings>(defaultSettings)
+  const [boot, setBoot] = useState({ nBoot: 500, seed: 1 })
+  const [project, setProject] = useState<{ id: string; name: string } | null>(null)
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
+  const [projectWarnings, setProjectWarnings] = useState<string[]>([])
+  // Isi terakhir yang tersimpan di server, agar simpan otomatis hanya berjalan bila ada perubahan.
+  const lastSaved = useRef('')
+
+  const snapshot = useMemo(
+    (): ProjectState => ({
+      dataset_id: dataset?.id ?? null,
+      analysis_id: analysis?.id ?? null,
+      spec,
+      layout,
+      settings,
+      n_boot: boot.nBoot,
+      seed: boot.seed,
+    }),
+    [dataset, analysis, spec, layout, settings, boot],
+  )
+
+  // Simpan otomatis (jeda 1 detik setelah perubahan terakhir).
+  useEffect(() => {
+    if (!project) return
+    const body = JSON.stringify(snapshot)
+    if (body === lastSaved.current) return
+    const timer = setTimeout(() => {
+      setSaveStatus('saving')
+      api
+        .updateProject(project.id, { state: snapshot })
+        .then(() => {
+          lastSaved.current = body
+          setSaveStatus('saved')
+        })
+        .catch(() => setSaveStatus('error'))
+    }, 1000)
+    return () => clearTimeout(timer)
+  }, [project, snapshot])
+
+  const openProject = useCallback(async (id: string) => {
+    const p = await api.getProject(id)
+    const st = p.state
+    const warnings: string[] = []
+    let ds: Dataset | null = null
+    if (st.dataset_id) ds = await api.getDataset(st.dataset_id).catch(() => null)
+    if (!ds && p.dataset === null && (st.spec?.constructs.length ?? 0) > 0) warnings.push(t('project.datasetMissing'))
+    const an = ds && st.analysis_id ? await api.getAnalysis(st.analysis_id).catch(() => null) : null
+    const next: ProjectState = {
+      dataset_id: ds?.id ?? null,
+      analysis_id: an?.id ?? null,
+      spec: st.spec ?? emptySpec,
+      layout: (st.layout as Layout | undefined) ?? {},
+      settings: { ...defaultSettings, ...st.settings },
+      n_boot: st.n_boot ?? 500,
+      seed: st.seed ?? 1,
+    }
+    lastSaved.current = JSON.stringify(next)
+    setDataset(ds)
+    setAnalysis(an)
+    setSpec(next.spec)
+    setValid(false)
+    setLayout(next.layout as Layout)
+    setSettings(next.settings)
+    setBoot({ nBoot: next.n_boot, seed: next.seed })
+    setProject({ id: p.id, name: p.name })
+    setSaveStatus('idle')
+    setProjectWarnings(warnings)
+    localStorage.setItem(LAST_PROJECT, p.id)
+  }, [])
+
+  async function createProject(name: string) {
+    const p = await api.createProject(name, snapshot)
+    lastSaved.current = JSON.stringify(snapshot)
+    setProject({ id: p.id, name: p.name })
+    setSaveStatus('saved')
+    localStorage.setItem(LAST_PROJECT, p.id)
+  }
+
+  async function renameProject(name: string) {
+    if (!project) return
+    const p = await api.updateProject(project.id, { name })
+    setProject({ id: p.id, name: p.name })
+  }
+
+  function newProject() {
+    setProject(null)
+    setDataset(null)
+    setAnalysis(null)
+    setSpec(emptySpec)
+    setValid(false)
+    setLayout({})
+    setSettings(defaultSettings)
+    setBoot({ nBoot: 500, seed: 1 })
+    setSaveStatus('idle')
+    setProjectWarnings([])
+    localStorage.removeItem(LAST_PROJECT)
+  }
 
   useEffect(() => {
     fetch('/api/health')
@@ -36,6 +138,15 @@ export default function App() {
     return () => window.removeEventListener(SESSION_EXPIRED, expired)
   }, [])
 
+  // Buka lagi proyek terakhir (mis. setelah halaman dimuat ulang), sekali setelah boleh masuk.
+  const restored = useRef(false)
+  useEffect(() => {
+    if (!auth || (auth.required && !auth.authenticated) || restored.current) return
+    restored.current = true
+    const last = localStorage.getItem(LAST_PROJECT)
+    if (last) openProject(last).catch(() => localStorage.removeItem(LAST_PROJECT))
+  }, [auth, openProject])
+
   const onValidity = useCallback((v: boolean) => setValid(v), [])
 
   function changeDataset(d: Dataset | null) {
@@ -45,8 +156,7 @@ export default function App() {
 
   async function logout() {
     setAuth(await api.logout())
-    setDataset(null)
-    setAnalysis(null)
+    newProject()
   }
 
   if (auth?.required && !auth.authenticated) {
@@ -68,6 +178,18 @@ export default function App() {
         )}
         {offline && <p className="msg msg-error">{t('status.error')}</p>}
       </header>
+      <ProjectBar
+        project={project}
+        status={saveStatus}
+        onCreate={createProject}
+        onRename={renameProject}
+        onOpen={openProject}
+        onNew={newProject}
+        onDeleted={(id) => {
+          if (project?.id === id) newProject()
+        }}
+      />
+      <Messages kind="warning" items={projectWarnings} />
       <DataStep dataset={dataset} onChange={changeDataset} />
       <ModelStep
         columns={columns}
@@ -86,6 +208,11 @@ export default function App() {
         spec={spec}
         ready={Boolean(dataset) && valid}
         onResult={setAnalysis}
+        settings={settings}
+        onSettings={setSettings}
+        nBoot={boot.nBoot}
+        seed={boot.seed}
+        onBoot={(nBoot, seed) => setBoot({ nBoot, seed })}
       />
       {analysis && <ResultsView analysis={analysis} layout={layout} onLayout={setLayout} />}
       <footer>

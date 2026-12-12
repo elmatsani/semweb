@@ -1,8 +1,7 @@
-"""Penyimpanan dataset dan hasil analisis Fase 1.
+"""Penyimpanan dataset dan hasil analisis.
 
 Dataset disimpan sebagai CSV ternormalisasi (UTF-8, koma) di ``SEMWEB_DATA_DIR``;
-hasil analisis disimpan di memori proses (LRU). Fase berikutnya memindahkan metadata
-ke PostgreSQL dan file ke penyimpanan terenkripsi.
+hasil analisis dan proyek disimpan di basis data (lihat ``db.py``).
 """
 
 from __future__ import annotations
@@ -10,16 +9,17 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import threading
 import time
 import uuid
-from collections import OrderedDict
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
+from sqlalchemy import delete, select
 
+from . import db
 from .config import settings
 from .errors import not_found
 
@@ -79,15 +79,18 @@ class DatasetStore:
             raise not_found("Dataset")
         shutil.rmtree(d)
 
-    def purge_older_than(self, days: int, now: float | None = None) -> int:
-        """Hapus dataset yang tidak diakses lebih dari ``days`` hari. Kembalikan jumlahnya."""
+    def purge_older_than(
+        self, days: int, now: float | None = None, keep: set[str] | None = None
+    ) -> int:
+        """Hapus dataset yang tidak diakses lebih dari ``days`` hari, kecuali ``keep``."""
         if days <= 0 or not self.root.exists():
             return 0
+        keep = keep or set()
         cutoff = (now or time.time()) - days * 86400
         removed = 0
         for d in self.root.iterdir():
             meta = d / "meta.json"
-            if d.is_dir() and _ID_RE.match(d.name):
+            if d.is_dir() and _ID_RE.match(d.name) and d.name not in keep:
                 last = meta.stat().st_mtime if meta.exists() else d.stat().st_mtime
                 if last < cutoff:
                     shutil.rmtree(d, ignore_errors=True)
@@ -96,28 +99,58 @@ class DatasetStore:
 
 
 class AnalysisStore:
-    """Hasil analisis di memori (LRU), cukup untuk Fase 1 tanpa basis data."""
-
-    def __init__(self, capacity: int):
-        self.capacity = capacity
-        self._items: OrderedDict[str, dict[str, Any]] = OrderedDict()
-        self._lock = threading.Lock()
+    """Hasil analisis di basis data, sehingga tetap ada setelah server dinyalakan ulang."""
 
     def put(self, record: dict[str, Any]) -> str:
         analysis_id = uuid.uuid4().hex
-        with self._lock:
-            self._items[analysis_id] = record
-            while len(self._items) > self.capacity:
-                self._items.popitem(last=False)
+        with db.engine.begin() as conn:
+            conn.execute(
+                db.analyses.insert().values(
+                    id=analysis_id, dataset_id=record.get("dataset_id"), record=record
+                )
+            )
         return analysis_id
 
     def get(self, analysis_id: str) -> dict[str, Any]:
-        with self._lock:
-            if analysis_id not in self._items:
-                raise not_found("Hasil analisis")
-            self._items.move_to_end(analysis_id)
-            return self._items[analysis_id]
+        if not _ID_RE.match(analysis_id):
+            raise not_found("Hasil analisis")
+        with db.engine.connect() as conn:
+            row = conn.execute(
+                select(db.analyses.c.record).where(db.analyses.c.id == analysis_id)
+            ).first()
+        if row is None:
+            raise not_found("Hasil analisis")
+        return row.record
+
+    def purge_older_than(self, days: int) -> int:
+        """Hapus hasil lama yang tidak menjadi hasil terakhir sebuah proyek."""
+        if days <= 0:
+            return 0
+        cutoff = db.now() - timedelta(days=days)
+        kept = select(db.projects.c.analysis_id).where(db.projects.c.analysis_id.is_not(None))
+        with db.engine.begin() as conn:
+            res = conn.execute(
+                delete(db.analyses).where(
+                    db.analyses.c.created_at < cutoff, db.analyses.c.id.not_in(kept)
+                )
+            )
+        return res.rowcount or 0
+
+
+def project_dataset_ids() -> set[str]:
+    """Dataset yang dipakai proyek: tidak ikut dihapus otomatis."""
+    with db.engine.connect() as conn:
+        rows = conn.execute(
+            select(db.projects.c.dataset_id).where(db.projects.c.dataset_id.is_not(None))
+        )
+        return {r.dataset_id for r in rows}
 
 
 datasets = DatasetStore(settings.data_dir)
-analyses = AnalysisStore(settings.max_analyses_in_memory)
+analyses = AnalysisStore()
+
+
+def purge_expired() -> None:
+    """Penghapusan otomatis sesuai ``SEMWEB_RETENTION_DAYS``; data milik proyek tetap disimpan."""
+    datasets.purge_older_than(settings.retention_days, keep=project_dataset_ids())
+    analyses.purge_older_than(settings.retention_days)

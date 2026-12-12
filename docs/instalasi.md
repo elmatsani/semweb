@@ -87,15 +87,16 @@ Caddy mengurus sertifikat HTTPS (Let's Encrypt) secara otomatis. Buka
 | Melihat log | `docker compose logs -f api` |
 | Menghentikan | `docker compose down` |
 | Memperbarui ke versi terbaru | `git pull && docker compose up -d --build` (tambahkan `--profile https` bila memakai HTTPS) |
-| Menghapus semua dataset | `docker compose down -v` (menghapus volume data, termasuk sertifikat Caddy) |
+| Mencadangkan basis data proyek | `docker compose exec db pg_dump -U semweb semweb > cadangan-semweb.sql` |
+| Menghapus semua data | `docker compose down -v` (menghapus dataset, proyek, hasil, dan sertifikat Caddy) |
 
 ## 5. Data dan privasi
 
-- Dataset yang diunggah disimpan di volume Docker `semweb-data` dan **dihapus otomatis**
-  bila tidak dibuka selama `SEMWEB_RETENTION_DAYS` hari (bawaan 30). Pengguna juga bisa
-  menghapusnya dari aplikasi.
-- Hasil analisis hanya disimpan di memori API dan hilang saat kontainer dijalankan ulang.
-  Unduh XLSX untuk menyimpannya.
+- Dataset yang diunggah disimpan di volume Docker `semweb-data`; proyek dan hasil analisis
+  disimpan di basis data PostgreSQL (volume `semweb-db`).
+- Dataset dan hasil yang **tidak disimpan sebagai proyek** dihapus otomatis bila tidak dibuka
+  selama `SEMWEB_RETENTION_DAYS` hari (bawaan 30). Dataset dalam proyek disimpan sampai
+  proyeknya dihapus; menghapus proyek juga menghapus datasetnya.
 - Tidak ada data yang dikirim ke layanan pihak ketiga; semua aset disajikan dari server sendiri.
 - Hapus kolom identitas responden (nama, email, NIK, nomor telepon) sebelum mengunggah.
   SEMWEB juga memberi peringatan bila mendeteksi kolom seperti itu.
