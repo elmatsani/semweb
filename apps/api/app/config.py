@@ -88,6 +88,20 @@ class Settings:
     # Antrean bootstrap Celery. Kosong = antrean di dalam proses API (pengembangan/uji).
     redis_url: str = field(default_factory=lambda: os.environ.get("SEMWEB_REDIS_URL", ""))
     database_url: str = field(default_factory=lambda: os.environ.get("SEMWEB_DATABASE_URL", ""))
+    # Draf narasi Laporan Model oleh AI (Claude API). Kosong = fitur dimatikan.
+    anthropic_api_key: str = field(
+        default_factory=lambda: (
+            os.environ.get("SEMWEB_ANTHROPIC_API_KEY", "").strip()
+            or os.environ.get("ANTHROPIC_API_KEY", "").strip()
+        )
+    )
+    ai_model: str = field(
+        default_factory=lambda: os.environ.get("SEMWEB_AI_MODEL", "").strip() or "claude-opus-5-5"
+    )
+    # low, medium, high, xhigh, max
+    ai_effort: str = field(
+        default_factory=lambda: os.environ.get("SEMWEB_AI_EFFORT", "").strip() or "medium"
+    )
 
     def __post_init__(self) -> None:
         if not self.secret_key:

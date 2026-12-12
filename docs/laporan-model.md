@@ -47,3 +47,21 @@ bersama pemusatan per kelompok.
 Analisis yang bukan PLS-SEM, seperti NCA, ICC, indeks komposit dengan bobot AHP dan simulasi
 Monte Carlo, CVPAT, atau korelasi dengan data observasi, perlu dihitung dengan alat lain lalu
 ditempel ke narasi.
+
+## Draf narasi oleh AI (opsional)
+
+Bila admin mengisi `SEMWEB_ANTHROPIC_API_KEY` (kunci Claude API), setiap bagian narasi di tab
+Laporan Model mendapat tombol **Draf AI** / **Perbaiki dengan AI** dan kotak arahan opsional.
+Yang dikirim ke layanan AI hanya ringkasan hasil analisis (tingkat konstruk), identitas,
+nama konstruk, hipotesis, dan bagian lain yang sudah ditulis; data responden tidak dikirim.
+AI diminta tidak mengarang angka atau rujukan dan menandai fakta yang belum ada dengan
+`[Lengkapi: ...]`. Tombol **Kembalikan teks sebelumnya** membatalkan draf terakhir.
+
+Pengaturan (di `.env` untuk Docker Compose):
+
+- `SEMWEB_ANTHROPIC_API_KEY`: kunci API dari console.anthropic.com. Kosong = fitur tidak tampil.
+- `SEMWEB_AI_MODEL`: bawaan `claude-opus-5-5`.
+- `SEMWEB_AI_EFFORT`: `low`, `medium` (bawaan), `high`, `xhigh`, atau `max`.
+
+Biaya dibebankan ke akun pemilik kunci API. Perhatikan kebijakan lembaga tentang pengiriman
+teks penelitian ke layanan luar sebelum mengaktifkannya.

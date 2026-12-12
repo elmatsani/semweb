@@ -20,6 +20,11 @@ export function ModelReportTab({ analysis, layout, info, onInfo }: Props) {
   const [busy, setBusy] = useState<'docx' | 'pdf' | null>(null)
   const [errors, setErrors] = useState<string[]>([])
   const [open, setOpen] = useState<string | null>(null)
+  const [drafting, setDrafting] = useState<string | null>(null)
+  const [instruction, setInstruction] = useState<Record<string, string>>({})
+  // Teks sebelum draf AI terakhir, agar bisa dikembalikan.
+  const [undo, setUndo] = useState<Record<string, string>>({})
+  const [draftNotes, setDraftNotes] = useState<Record<string, string[]>>({})
 
   useEffect(() => {
     api
@@ -53,16 +58,30 @@ export function ModelReportTab({ analysis, layout, info, onInfo }: Props) {
     setBusy(format)
     setErrors([])
     try {
-      const body: ModelReportInfo = {
-        ...info,
-        constructs: constructRows,
-        hypotheses: hypRows.filter((h) => h.label.trim() !== ''),
-      }
-      await api.downloadModelReport(analysis.id, format, layout, body)
+      await api.downloadModelReport(analysis.id, format, layout, payload())
     } catch (e) {
       setErrors(e instanceof ApiError ? e.messages : [String(e)])
     } finally {
       setBusy(null)
+    }
+  }
+
+  function payload(): ModelReportInfo {
+    return { ...info, constructs: constructRows, hypotheses: hypRows.filter((h) => h.label.trim() !== '') }
+  }
+
+  async function draft(key: string) {
+    setDrafting(key)
+    setDraftNotes({ ...draftNotes, [key]: [] })
+    try {
+      const d = await api.draftSection(analysis.id, key, instruction[key] ?? '', payload())
+      setUndo({ ...undo, [key]: info.sections[key] ?? '' })
+      setSection(key, d.text)
+      setDraftNotes({ ...draftNotes, [key]: [t('mr.ai.review'), ...d.warnings] })
+    } catch (e) {
+      setDraftNotes({ ...draftNotes, [key]: e instanceof ApiError ? e.messages : [String(e)] })
+    } finally {
+      setDrafting(null)
     }
   }
 
@@ -81,12 +100,45 @@ export function ModelReportTab({ analysis, layout, info, onInfo }: Props) {
           {isOpen ? '▾' : '▸'} {label} {filled(s) ? <span className="ok">✓</span> : <span className="hint">{t('mr.empty')}</span>}
         </button>
         {isOpen && (
-          <textarea
-            rows={s.key === 'kata_kunci' ? 2 : 10}
-            placeholder={s.hint}
-            value={info.sections[s.key] ?? ''}
-            onChange={(e) => setSection(s.key, e.target.value)}
-          />
+          <>
+            <textarea
+              rows={s.key === 'kata_kunci' ? 2 : 10}
+              placeholder={s.hint}
+              value={info.sections[s.key] ?? ''}
+              onChange={(e) => setSection(s.key, e.target.value)}
+            />
+            {template?.ai_enabled && (
+              <div className="row">
+                <input
+                  className="grow"
+                  placeholder={t('mr.ai.instruction')}
+                  value={instruction[s.key] ?? ''}
+                  onChange={(e) => setInstruction({ ...instruction, [s.key]: e.target.value })}
+                />
+                <button className="small" disabled={drafting !== null} onClick={() => void draft(s.key)}>
+                  {drafting === s.key
+                    ? t('mr.ai.busy')
+                    : filled(s)
+                      ? t('mr.ai.improve')
+                      : t('mr.ai.draft')}
+                </button>
+                {undo[s.key] !== undefined && (
+                  <button
+                    className="small"
+                    onClick={() => {
+                      setSection(s.key, undo[s.key])
+                      const rest = { ...undo }
+                      delete rest[s.key]
+                      setUndo(rest)
+                    }}
+                  >
+                    {t('mr.ai.undo')}
+                  </button>
+                )}
+              </div>
+            )}
+            <Messages kind="warning" items={draftNotes[s.key] ?? []} />
+          </>
         )}
       </div>
     )
@@ -217,6 +269,7 @@ export function ModelReportTab({ analysis, layout, info, onInfo }: Props) {
 
       <h3>{t('mr.narrative')}</h3>
       <p className="hint">{t('mr.narrativeHint')}</p>
+      {template?.ai_enabled && <p className="hint">{t('mr.ai.note')}</p>}
       {template && (
         <>
           <p className="hint small">{t('mr.progress', { n: nFilled, total: allSections.length })}</p>

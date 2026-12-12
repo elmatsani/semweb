@@ -18,6 +18,7 @@ dependencies = [
   "psycopg[binary]>=3.1",
   "celery[redis]>=5.4",
   "semweb-engine",
+  "anthropic>=2.20,<3",
 ]
 
 [project.optional-dependencies]

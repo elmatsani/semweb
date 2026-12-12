@@ -475,5 +475,12 @@
   "mr.front": "Front matter",
   "mr.back": "Back matter",
   "mr.empty": "(empty)",
-  "mr.appendix": "Attach the full SEMWEB analysis results"
+  "mr.appendix": "Attach the full SEMWEB analysis results",
+  "mr.ai.note": "The AI draft button writes a section draft with AI (Claude) from the analysis summary, identity, construct names, hypotheses, and the sections already written. Respondent data is not sent. Review and edit every draft before use; parts marked [Lengkapi] must be filled in yourself.",
+  "mr.ai.instruction": "Instruction for the AI (optional), e.g. at most 200 words",
+  "mr.ai.draft": "AI draft",
+  "mr.ai.improve": "Improve with AI",
+  "mr.ai.busy": "AI is writing…",
+  "mr.ai.undo": "Restore previous text",
+  "mr.ai.review": "The AI draft has been inserted. Check facts, numbers, and references before using it."
 }

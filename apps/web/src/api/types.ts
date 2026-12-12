@@ -280,7 +280,10 @@ export type ModelReportInfo = {
 
 export type ReportSection = { key: string; title: string; hint: string }
 
+export type SectionDraft = { section: string; text: string; model: string; warnings: string[] }
+
 export type ReportTemplate = {
+  ai_enabled?: boolean
   front: ReportSection[]
   chapters: { title: string; sections: ReportSection[] }[]
   back: ReportSection[]

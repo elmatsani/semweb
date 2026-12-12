@@ -1646,3 +1646,8 @@ button.danger:hover:not(:disabled) {
   margin: 0.3rem 0 0.6rem;
   font-family: inherit;
 }
+
+.row .grow {
+  flex: 1;
+  min-width: 240px;
+}

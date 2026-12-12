@@ -15,6 +15,7 @@ import type {
   ProjectState,
   ProjectSummary,
   ReportTemplate,
+  SectionDraft,
   Validation,
 } from './types'
 
@@ -235,6 +236,9 @@ export const api = {
   /** Unduh Laporan Model (format OR TKPEKM) dengan isian pengguna. */
   downloadModelReport(analysisId: string, format: 'docx' | 'pdf', layout: unknown, info: ModelReportInfo): Promise<void> {
     return download(`/api/analyses/${analysisId}/model-report.${format}`, { layout, info }, `laporan-model.${format}`)
+  },
+  draftSection(analysisId: string, section: string, instruction: string, info: ModelReportInfo): Promise<SectionDraft> {
+    return request(`/api/analyses/${analysisId}/model-report/draft`, json({ section, instruction, info }))
   },
   reportTemplate(): Promise<ReportTemplate> {
     return request('/api/models/report-template')
