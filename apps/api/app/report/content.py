@@ -845,6 +845,77 @@ def _prediction(pred: dict[str, Any] | None) -> list[Block]:
     return blocks
 
 
+def _ipma(ip: dict[str, Any] | None, png: bytes | None) -> list[Block]:
+    """Importance-Performance Map Analysis (Ringle & Sarstedt, 2016)."""
+    if not ip:
+        return []
+    target = ip["target"]
+    scale = (
+        f"rentang skala {num(ip['scale_min'], 0)}-{num(ip['scale_max'], 0)}"
+        if ip.get("scale_min") is not None
+        else "nilai terkecil dan terbesar yang teramati"
+    )
+    blocks: list[Block] = [Heading(f"Peta kepentingan-kinerja (IPMA) untuk {target}", 2)]
+    blocks.append(
+        Para(
+            f"IPMA membandingkan kepentingan (importance) setiap konstruk bagi {target}, yaitu "
+            "efek total tak terstandar, dengan performanya, yaitu rata-rata skor konstruk pada "
+            f"skala 0-100 (indikator diskalakan ulang memakai {scale}). Konstruk dengan "
+            "kepentingan tinggi tetapi performa rendah adalah prioritas perbaikan. Performa "
+            f"{target} sendiri = {num(ip['target_performance'], 1)}."
+        )
+    )
+    cons = ip["constructs"]
+    blocks.append(
+        Table(
+            ["Konstruk", "Kepentingan", "Performa (0-100)"],
+            [[c["construct"], num(c["importance"]), num(c["performance"], 1)] for c in cons],
+            caption="Tabel 15. IPMA konstruk",
+            note="Kepentingan = perubahan performa sasaran bila performa konstruk naik 1 poin.",
+        )
+    )
+    if png:
+        with Image.open(io.BytesIO(png)) as im:
+            w, h = im.size
+        blocks.append(
+            Figure(
+                png,
+                w,
+                h,
+                caption="Gambar. Peta kepentingan-kinerja (IPMA)",
+                note="Garis putus-putus = rata-rata kepentingan dan rata-rata performa.",
+            )
+        )
+    if cons:
+        mi = sum(c["importance"] or 0 for c in cons) / len(cons)
+        mp = sum(c["performance"] or 0 for c in cons) / len(cons)
+        prio = [
+            c["construct"]
+            for c in sorted(cons, key=lambda c: -(c["importance"] or 0))
+            if (c["importance"] or 0) >= mi and (c["performance"] or 0) < mp
+        ]
+        top = max(cons, key=lambda c: c["importance"] or 0)
+        lines = [
+            f"Konstruk paling penting bagi {target} adalah {top['construct']} (kepentingan "
+            f"{num(top['importance'])}): kenaikan 1 poin performanya menaikkan performa "
+            f"{target} sekitar {num(top['importance'], 2)} poin."
+        ]
+        if prio:
+            lines.append(
+                f"Prioritas perbaikan (kepentingan di atas rata-rata, performa di bawah "
+                f"rata-rata): {_join(prio)}."
+            )
+        else:
+            lines.append(
+                "Tidak ada konstruk yang kepentingannya di atas rata-rata sekaligus performanya "
+                "di bawah rata-rata."
+            )
+        blocks.append(Bullets(lines))
+    if ip["warnings"]:
+        blocks.append(Bullets(ip["warnings"]))
+    return blocks
+
+
 def _mga(m: dict[str, Any] | None) -> list[Block]:
     """Analisis multigrup dan MICOM (Henseler et al., 2009, 2016; Hair et al., 2024)."""
     if not m:
@@ -1197,14 +1268,18 @@ def _only_reflective(res: dict[str, Any]) -> dict[str, Any]:
 
 
 def _number(blocks: list[Block]) -> list[Block]:
-    """Beri nomor tabel (Tabel 1, 2, ...) dan subbagian (3.1, 3.2, ...) secara berurutan."""
+    """Beri nomor tabel, gambar, dan subbagian (3.1, 3.2, ...) secara berurutan."""
     table_no = 0
+    figure_no = 0
     section = ""
     sub_no = 0
     for b in blocks:
         if isinstance(b, Table) and b.caption:
             table_no += 1
             b.caption = f"Tabel {table_no}. " + re.sub(r"^Tabel \d+\.\s*", "", b.caption)
+        elif isinstance(b, Figure) and b.caption:
+            figure_no += 1
+            b.caption = f"Gambar {figure_no}. " + re.sub(r"^Gambar( \d+)?\.\s*", "", b.caption)
         elif isinstance(b, Heading):
             if b.level == 1:
                 section = b.text.split(".", 1)[0]
@@ -1246,6 +1321,9 @@ def _closing() -> list[Block]:
                 "Sarstedt, M., Hair, J. F., Cheah, J.-H., Becker, J.-M., & Ringle, C. M. (2019). "
                 "How to specify, estimate, and validate higher-order constructs in PLS-SEM. "
                 "Australasian Marketing Journal, 27(3), 197–211.",
+                "Ringle, C. M., & Sarstedt, M. (2016). Gain more insight from your PLS-SEM "
+                "results: The importance-performance map analysis. Industrial Management & Data "
+                "Systems, 116(9), 1865–1886.",
                 "Shmueli, G., Sarstedt, M., Hair, J. F., Cheah, J.-H., Ting, H., Vaithilingam, S., "
                 "& Ringle, C. M. (2019). Predictive model assessment in PLS-SEM: Guidelines for "
                 "using PLSpredict. European Journal of Marketing, 53(11), 2322–2347.",
@@ -1277,6 +1355,7 @@ def build_report(
     now: datetime | None = None,
     diagram_png: bytes | None = None,
     slope_pngs: list[bytes] | None = None,
+    ipma_png: bytes | None = None,
 ) -> Report:
     res = record["result"]
     boot = record.get("bootstrap")
@@ -1301,6 +1380,7 @@ def build_report(
     blocks += _moderation(res, boot, slope_pngs)
     blocks += _mediation(res, boot)
     blocks += _prediction(record.get("predict"))
+    blocks += _ipma(record.get("ipma"), ipma_png)
     blocks += _mga(record.get("mga"))
     blocks += _closing()
     _number(blocks)

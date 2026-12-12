@@ -4,6 +4,7 @@ import type { Analysis } from '../../api/types'
 import { fmt, fmtP } from '../../components/format'
 import { MatrixTable } from '../../components/MatrixTable'
 import { MediationTab } from './MediationTab'
+import { IPMATab } from './IPMATab'
 import { MGATab } from './MGATab'
 import { ModerationTab } from './ModerationTab'
 import { PredictTab } from './PredictTab'
@@ -13,7 +14,7 @@ import { ModelDiagram, type DiagramValues } from '../model/diagram/ModelDiagram'
 import { pathKey, type Layout } from '../model/diagram/layout'
 import type { Matrix, ModelSpec } from '../../api/types'
 
-type Tab = 'diagram' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'inner' | 'moderation' | 'mediation' | 'predict' | 'mga' | 'boot'
+type Tab = 'diagram' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'inner' | 'moderation' | 'mediation' | 'predict' | 'ipma' | 'mga' | 'boot'
 
 const cls = (bad: boolean) => (bad ? 'bad' : undefined)
 const below = (v: number | null | undefined, min: number) => v !== null && v !== undefined && v < min
@@ -66,6 +67,7 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
     ...((r.interactions?.length ?? 0) === 0 && (r.higher_order?.length ?? 0) === 0 && !r.settings?.consistent
       ? (['predict'] as Tab[])
       : []),
+    ...((r.interactions?.length ?? 0) === 0 && (r.higher_order?.length ?? 0) === 0 ? (['ipma'] as Tab[]) : []),
     ...((r.interactions?.length ?? 0) === 0 ? (['mga'] as Tab[]) : []),
     ...(b ? (['boot'] as Tab[]) : []),
   ]
@@ -327,6 +329,8 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
       {tab === 'mediation' && <MediationTab result={r} boot={b} />}
 
       {tab === 'predict' && <PredictTab analysis={analysis} onAnalysis={onAnalysis} />}
+
+      {tab === 'ipma' && <IPMATab analysis={analysis} onAnalysis={onAnalysis} />}
 
       {tab === 'mga' && (
         <MGATab analysis={analysis} onAnalysis={onAnalysis} spec={spec} layout={layout} onLayout={onLayout} />

@@ -205,6 +205,18 @@ export type MGAResult = {
   warnings: string[]
 }
 
+export type IPMAOptions = { target: string; scale_min: number | null; scale_max: number | null }
+
+export type IPMAResult = {
+  target: string
+  scale_min: number | null
+  scale_max: number | null
+  target_performance: number | null
+  constructs: { construct: string; importance: number | null; performance: number | null; total_effect: number | null }[]
+  indicators: { indicator: string; construct: string; importance: number | null; performance: number | null; weight: number | null }[]
+  warnings: string[]
+}
+
 export type Analysis = {
   id: string
   type: 'pls' | 'bootstrap'
@@ -213,6 +225,7 @@ export type Analysis = {
   bootstrap: BootstrapResult | null
   predict?: PredictResult | null
   mga?: MGAResult | null
+  ipma?: IPMAResult | null
 }
 
 export type Validation = { valid: boolean; problems: string[]; spec: ModelSpec | null }

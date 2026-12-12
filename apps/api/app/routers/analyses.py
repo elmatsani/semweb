@@ -6,14 +6,14 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from semweb_engine import blindfolding, bootstrap, estimate, predict_pls, prepare_data
+from semweb_engine import blindfolding, bootstrap, estimate, ipma, predict_pls, prepare_data
 
 from ..config import settings
 from ..errors import ApiError
 from ..exporters.xlsx import build_workbook
 from ..report import make_report, write_docx, write_pdf
 from ..schemas import BootstrapRequest, PLSRequest
-from ..serialize import bootstrap_result, pls_result, predict_result
+from ..serialize import bootstrap_result, ipma_result, pls_result, predict_result
 from ..services import check_bootstrap_limits, from_record, prepare
 from ..storage import analyses, datasets
 
@@ -31,6 +31,7 @@ def _public(analysis_id: str, record: dict[str, Any]) -> dict[str, Any]:
         "bootstrap": record.get("bootstrap"),
         "predict": record.get("predict"),
         "mga": record.get("mga"),
+        "ipma": record.get("ipma"),
     }
 
 
@@ -108,6 +109,29 @@ def run_predict(analysis_id: str, req: PredictRequest) -> dict[str, Any]:
     )
     bf = blindfolding(prepared, spec, eng, omission_distance=req.omission_distance)
     record = {**record, "predict": predict_result(pred, bf)}
+    analyses.update(analysis_id, record)
+    return _public(analysis_id, record)
+
+
+class IPMARequest(BaseModel):
+    target: str = Field(description="Konstruk sasaran (endogen).")
+    scale_min: float | None = Field(default=None, description="Batas bawah skala, mis. 1.")
+    scale_max: float | None = Field(default=None, description="Batas atas skala, mis. 5.")
+
+
+@router.post("/{analysis_id}/ipma")
+def run_ipma(analysis_id: str, req: IPMARequest) -> dict[str, Any]:
+    """IPMA untuk hasil analisis yang sudah ada (disimpan bersamanya)."""
+    record = analyses.get(analysis_id)
+    spec, eng = from_record(record)
+    prepared = prepare_data(
+        datasets.load(record["dataset_id"]), spec, eng.missing, eng.missing_value
+    )
+    try:
+        res = ipma(estimate(prepared, spec, eng), req.target, req.scale_min, req.scale_max)
+    except ValueError as exc:
+        raise ApiError(422, "ipma_tidak_valid", str(exc)) from exc
+    record = {**record, "ipma": ipma_result(res)}
     analyses.update(analysis_id, record)
     return _public(analysis_id, record)
 
