@@ -6,15 +6,15 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from semweb_engine import ModelSpec, blindfolding, bootstrap, estimate, predict_pls, prepare_data
+from semweb_engine import blindfolding, bootstrap, estimate, predict_pls, prepare_data
 
 from ..config import settings
 from ..errors import ApiError
 from ..exporters.xlsx import build_workbook
 from ..report import make_report, write_docx, write_pdf
-from ..schemas import BootstrapRequest, PLSRequest, SettingsInput
+from ..schemas import BootstrapRequest, PLSRequest
 from ..serialize import bootstrap_result, pls_result, predict_result
-from ..services import check_bootstrap_limits, prepare
+from ..services import check_bootstrap_limits, from_record, prepare
 from ..storage import analyses, datasets
 
 router = APIRouter(prefix="/api/analyses", tags=["analisis"])
@@ -30,6 +30,7 @@ def _public(analysis_id: str, record: dict[str, Any]) -> dict[str, Any]:
         "result": record["result"],
         "bootstrap": record.get("bootstrap"),
         "predict": record.get("predict"),
+        "mga": record.get("mga"),
     }
 
 
@@ -97,14 +98,7 @@ class PredictRequest(BaseModel):
 def run_predict(analysis_id: str, req: PredictRequest) -> dict[str, Any]:
     """Q² blindfolding dan PLSpredict untuk hasil analisis yang sudah ada (disimpan bersamanya)."""
     record = analyses.get(analysis_id)
-    res = record["result"]
-    spec = ModelSpec.from_dict(res["model"])
-    eng = SettingsInput(
-        weighting=res["settings"]["weighting"],
-        max_iter=res["settings"]["max_iter"],
-        missing=res["settings"]["missing"],
-        missing_value=res["settings"]["missing_value"],
-    ).to_engine()
+    spec, eng = from_record(record)
     frame = datasets.load(record["dataset_id"])
     prepared = prepare_data(frame, spec, eng.missing, eng.missing_value)
     if prepared.n < req.k * 2:

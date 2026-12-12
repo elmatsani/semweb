@@ -816,6 +816,110 @@ def _prediction(pred: dict[str, Any] | None) -> list[Block]:
     return blocks
 
 
+def _mga(m: dict[str, Any] | None) -> list[Block]:
+    """Analisis multigrup dan MICOM (Henseler et al., 2009, 2016; Hair et al., 2024)."""
+    if not m:
+        return []
+    a, b = m["groups"]
+    col = m["group_column"]
+    na, nb = m["n"]
+    blocks: list[Block] = [Heading(f"Analisis multigrup ({col}: {a} vs {b})", 2)]
+    blocks.append(
+        Para(
+            f"Model diestimasi terpisah untuk kelompok {col} = {a} (n = {na}) dan {col} = {b} "
+            f"(n = {nb}). Sebelum membandingkan koefisien jalur, invariansi pengukuran diperiksa "
+            f"dengan prosedur MICOM ({m['n_perm']} permutasi). Langkah 2 (invariansi komposisi) "
+            "harus terpenuhi agar perbandingan jalur bermakna."
+        )
+    )
+    inv = {"full": "penuh", "partial": "parsial", "none": "tidak terpenuhi"}
+    yes = {True: "ya", False: "tidak"}
+    micom = m["micom"]
+    blocks.append(
+        Table(
+            ["Konstruk", "c", "Kuantil 5%", "Komposisi", "Rata-rata", "Varians", "Invariansi"],
+            [
+                [
+                    r["construct"],
+                    num(r["c"], 4),
+                    num(r["c_q05"], 4),
+                    yes[r["compositional"]],
+                    yes[r["equal_mean"]],
+                    yes[r["equal_var"]],
+                    inv[r["invariance"]],
+                ]
+                for r in micom
+            ],
+            caption="Tabel 13. MICOM (invariansi pengukuran)",
+            note="Komposisi invarian bila c ≥ kuantil 5% permutasi. Rata-rata/varians setara bila "
+            "bedanya berada di dalam interval permutasi 95%.",
+            flagged={(i, 3) for i, r in enumerate(micom) if not r["compositional"]},
+        )
+    )
+    paths = m["paths"]
+    sig = [
+        i for i, r in enumerate(paths) if r["p_henseler"] is not None and r["p_henseler"] < ALPHA
+    ]
+    blocks.append(
+        Table(
+            ["Jalur", f"Koef. {a}", f"Koef. {b}", "Beda", "p Henseler", "p permutasi", "p Welch"],
+            [
+                [
+                    f"{r['from']} -> {r['to']}",
+                    num(r["beta_a"]) + ("*" if r["p_a"] is not None and r["p_a"] < ALPHA else ""),
+                    num(r["beta_b"]) + ("*" if r["p_b"] is not None and r["p_b"] < ALPHA else ""),
+                    num(r["diff"]),
+                    pval(r["p_henseler"]),
+                    pval(r["p_perm"]),
+                    pval(r["p_welch"]),
+                ]
+                for r in paths
+            ],
+            caption="Tabel 14. Perbandingan koefisien jalur antar kelompok",
+            note=f"* = signifikan di kelompok itu (bootstrap {m['n_boot']} resampel, p < 0,05). "
+            "Beda = koefisien kelompok pertama - kelompok kedua; p dua arah. Baris tebal: beda "
+            "signifikan menurut PLS-MGA Henseler.",
+            bold_rows=set(sig),
+            col_weights=[2.4, 1, 1, 1, 1, 1, 1],
+        )
+    )
+    lines = []
+    full = [r["construct"] for r in micom if r["invariance"] == "full"]
+    none = [r["construct"] for r in micom if r["invariance"] == "none"]
+    if not none:
+        if len(full) == len(micom):
+            lines.append(
+                "Invariansi pengukuran penuh tercapai untuk semua konstruk, sehingga perbandingan "
+                "jalur antar kelompok sah dan data kedua kelompok juga boleh dianalisis gabungan."
+            )
+        else:
+            lines.append(
+                "Invariansi komposisi terpenuhi untuk semua konstruk (invariansi minimal parsial), "
+                "sehingga koefisien jalur antar kelompok dapat dibandingkan."
+            )
+    else:
+        lines.append(
+            f"Invariansi komposisi tidak terpenuhi untuk {_join(none)}; perbandingan jalur yang "
+            "melibatkan konstruk tersebut perlu ditafsirkan dengan hati-hati."
+        )
+    if sig:
+        for i in sig:
+            r = paths[i]
+            hi = a if r["diff"] > 0 else b
+            lines.append(
+                f"Pengaruh {r['from']} terhadap {r['to']} berbeda signifikan antar kelompok "
+                f"(beda = {num(r['diff'])}, p = {pval(r['p_henseler'])}); pengaruhnya lebih kuat "
+                f"pada kelompok {col} = {hi}."
+            )
+    else:
+        lines.append(
+            "Tidak ada koefisien jalur yang berbeda signifikan antar kelompok menurut PLS-MGA "
+            "Henseler (p < 0,05); hubungan antar konstruk relatif sama pada kedua kelompok."
+        )
+    blocks.append(Bullets(lines))
+    return blocks
+
+
 def _f2_moderation_label(f2: float | None) -> str:
     """Patokan f² efek moderasi (Kenny, 2018; dipakai Hair et al., 2022)."""
     if f2 is None:
@@ -1076,6 +1180,12 @@ def _closing() -> list[Block]:
                 "Henseler, J., Ringle, C. M., & Sarstedt, M. (2015). A new criterion for assessing "
                 "discriminant validity in variance-based structural equation modeling. Journal of "
                 "the Academy of Marketing Science, 43(1), 115–135.",
+                "Henseler, J., Ringle, C. M., & Sarstedt, M. (2016). Testing measurement "
+                "invariance of composites using partial least squares. International Marketing "
+                "Review, 33(3), 405–431.",
+                "Henseler, J., Ringle, C. M., & Sinkovics, R. R. (2009). The use of partial least "
+                "squares path modeling in international marketing. Advances in International "
+                "Marketing, 20, 277–319.",
                 "Kenny, D. A. (2018). Moderation. http://davidakenny.net/cm/moderation.htm",
                 "Shmueli, G., Sarstedt, M., Hair, J. F., Cheah, J.-H., Ting, H., Vaithilingam, S., "
                 "& Ringle, C. M. (2019). Predictive model assessment in PLS-SEM: Guidelines for "
@@ -1132,6 +1242,7 @@ def build_report(
     blocks += _moderation(res, boot, slope_pngs)
     blocks += _mediation(res, boot)
     blocks += _prediction(record.get("predict"))
+    blocks += _mga(record.get("mga"))
     blocks += _closing()
     _number(blocks)
     return Report(

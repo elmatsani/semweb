@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from semweb_engine import prepare_data
+from typing import Any
+
+from semweb_engine import ModelSpec, PLSSettings, prepare_data
 
 from .config import settings
 from .errors import ApiError
-from .schemas import BootstrapRequest, PLSRequest
+from .schemas import BootstrapRequest, PLSRequest, SettingsInput
 from .storage import datasets
 
 
@@ -34,3 +36,16 @@ def check_bootstrap_limits(req: BootstrapRequest, n_rows: int) -> None:
             f"Bootstrapping dibatasi untuk data maksimal {settings.max_bootstrap_rows} baris "
             f"(data ini {n_rows} baris).",
         )
+
+
+def from_record(record: dict[str, Any]) -> tuple[ModelSpec, PLSSettings]:
+    """Model dan pengaturan mesin dari hasil analisis yang tersimpan."""
+    res = record["result"]
+    spec = ModelSpec.from_dict(res["model"])
+    eng = SettingsInput(
+        weighting=res["settings"]["weighting"],
+        max_iter=res["settings"]["max_iter"],
+        missing=res["settings"]["missing"],
+        missing_value=res["settings"]["missing_value"],
+    ).to_engine()
+    return spec, eng

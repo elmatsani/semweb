@@ -61,6 +61,27 @@ def describe_dataset(dataset_id: str) -> dict[str, Any]:
     return matrix(describe(datasets.load(dataset_id)))
 
 
+@router.get("/{dataset_id}/groups")
+def group_columns(dataset_id: str) -> list[dict[str, Any]]:
+    """Kolom yang bisa dipakai sebagai pengelompok MGA (2-20 nilai berbeda) beserta frekuensinya."""
+    from semweb_engine.mga import group_labels
+
+    frame = datasets.load(dataset_id)
+    out = []
+    for c in frame.columns:
+        s = frame[c].dropna()
+        if not 2 <= s.nunique() <= 20:
+            continue
+        counts = group_labels(s).value_counts().sort_index()
+        out.append(
+            {
+                "column": str(c),
+                "values": [{"value": str(v), "count": int(n)} for v, n in counts.items()],
+            }
+        )
+    return out
+
+
 @router.delete("/{dataset_id}", status_code=204)
 def delete_dataset(dataset_id: str) -> None:
     """Hapus dataset beserta filenya dari server."""

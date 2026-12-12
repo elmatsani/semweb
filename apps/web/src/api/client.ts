@@ -2,7 +2,9 @@ import type {
   Analysis,
   AnalysisSettings,
   Dataset,
+  GroupColumn,
   Job,
+  MGAOptions,
   Matrix,
   ModelSpec,
   PredictOptions,
@@ -118,6 +120,12 @@ export const api = {
   },
   runPredict(id: string, opts: PredictOptions): Promise<Analysis> {
     return request(`/api/analyses/${id}/predict`, json(opts))
+  },
+  groupColumns(datasetId: string): Promise<GroupColumn[]> {
+    return request(`/api/datasets/${datasetId}/groups`)
+  },
+  startMGA(analysisId: string, opts: MGAOptions): Promise<Job> {
+    return request('/api/jobs/mga', json({ analysis_id: analysisId, ...opts }))
   },
   getAnalysis(id: string): Promise<Analysis> {
     return request(`/api/analyses/${id}`)

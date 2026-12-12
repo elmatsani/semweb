@@ -21,6 +21,7 @@ from .bootstrap import BootstrapResult, bootstrap
 from .data import PreparedData, describe, prepare_data
 from .errors import DataError, EstimationError, ModelError, SemwebError, SyntaxModelError
 from .estimate import PLSResult, PLSSettings, estimate
+from .mga import MGAResult, mga
 from .model import Construct, ModelSpec, Path, parse_syntax
 from .predict import BlindfoldResult, PredictResult, blindfolding, predict_pls
 
@@ -29,6 +30,7 @@ __version__ = "0.1.0"
 __all__ = [
     "BlindfoldResult",
     "BootstrapResult",
+    "MGAResult",
     "Construct",
     "DataError",
     "EstimationError",
@@ -45,6 +47,7 @@ __all__ = [
     "bootstrap",
     "describe",
     "estimate",
+    "mga",
     "parse_syntax",
     "predict_pls",
     "prepare_data",

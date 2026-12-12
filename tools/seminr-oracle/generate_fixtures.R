@@ -234,3 +234,33 @@ for (m in c("two_stage", "product_indicator")) {
   )
   make_fixture(paste0("mobi_moderation_", m), mobi, mod_mm, mod_sm, mod_syntax)
 }
+
+# 7. Analisis multigrup (mobi): kelompok A = CUEX1 < 8, B = sisanya.
+#    Koefisien per kelompok bisa dibandingkan persis; p PLS-MGA Henseler bergantung pada
+#    resampel, jadi resampel bootstrap tiap kelompok ikut dicatat agar SEMWEB bisa menghitung
+#    ulang p dari resampel yang sama.
+mga_data <- mobi
+mga_data$kelompok <- ifelse(mobi$CUEX1 < 8, "A", "B")
+mga_model <- suppressMessages(estimate_pls(mga_data, mobi_mm, mobi_sm))
+cond <- mga_data$kelompok == "A"
+mga <- suppressMessages(suppressWarnings(
+  estimate_pls_mga(mga_model, cond, nboot = 200, cores = 1, seed = 42)
+))
+g1 <- suppressMessages(rerun(mga_model, data = mga_model$rawdata[cond, ]))
+g2 <- suppressMessages(rerun(mga_model, data = mga_model$rawdata[!cond, ]))
+b1 <- suppressMessages(suppressWarnings(bootstrap_model(g1, nboot = 200, cores = 1, seed = 42)))
+b2 <- suppressMessages(suppressWarnings(bootstrap_model(g2, nboot = 200, cores = 1, seed = 42)))
+mga_tab <- as.data.frame(unclass(mga))
+write_json(list(
+  syntax = mobi_syntax, group_column = "kelompok", groups = c("A", "B"),
+  paths = paste(mga_tab$source, "->", mga_tab$target),
+  group1_beta = mga_tab$group1_beta, group2_beta = mga_tab$group2_beta,
+  group1_beta_mean = mga_tab$group1_beta_mean, group2_beta_mean = mga_tab$group2_beta_mean,
+  pls_mga_p = mga_tab$pls_mga_p,
+  boot1 = unname(boot_paths_df(b1)), boot2 = unname(boot_paths_df(b2)),
+  group1_r2 = mat_to_list(g1$rSquared), group2_r2 = mat_to_list(g2$rSquared),
+  group1_loadings = mat_to_list(g1$outer_loadings)
+), file.path(out_dir, "mobi_mga.json"), digits = NA, auto_unbox = TRUE, pretty = TRUE)
+write.csv(mga_data[, c(unique(c(mga_model$mmVariables)), "kelompok")],
+          file.path(out_dir, "mobi_mga.csv"), row.names = FALSE)
+cat("Fixture ditulis: mobi_mga\n")

@@ -1,4 +1,4 @@
-"""Antrean pekerjaan panjang (saat ini: bootstrapping)."""
+"""Antrean pekerjaan panjang: bootstrapping dan analisis multigrup."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from .. import jobs
-from ..schemas import BootstrapRequest
+from ..schemas import BootstrapRequest, MGARequest
 
 router = APIRouter(prefix="/api/jobs", tags=["antrean"])
 
@@ -16,6 +16,12 @@ router = APIRouter(prefix="/api/jobs", tags=["antrean"])
 def submit_bootstrap(req: BootstrapRequest) -> dict[str, Any]:
     """Masukkan bootstrapping ke antrean. Pantau dengan GET /api/jobs/{id}."""
     return jobs.submit_bootstrap(req)
+
+
+@router.post("/mga", status_code=202)
+def submit_mga(req: MGARequest) -> dict[str, Any]:
+    """Analisis multigrup ke antrean; hasil disimpan di analisis ``analysis_id`` (kunci ``mga``)."""
+    return jobs.submit_mga(req)
 
 
 @router.get("/{job_id}")

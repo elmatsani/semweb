@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import time
 
+from conftest import FIXTURES
+
 from app import db, jobs
 
 
@@ -74,3 +76,40 @@ def test_cancel_queued_job_and_interrupted(client, dataset_id, mobi_syntax):
     assert jobs.fail_interrupted(("running",)) >= 1
     j = client.get(f"/api/jobs/{job_id}").json()
     assert j["status"] == "failed" and "dijalankan ulang" in j["error"]
+
+
+def test_mga_job_and_group_columns(client, mobi_syntax):
+    csv = (FIXTURES / "mobi_mga.csv").read_bytes()
+    ds = client.post("/api/datasets", files={"file": ("mga.csv", csv, "text/csv")}).json()["id"]
+    groups = client.get(f"/api/datasets/{ds}/groups").json()
+    kel = next(g for g in groups if g["column"] == "kelompok")
+    assert [v["value"] for v in kel["values"]] == ["A", "B"]
+    body = {"dataset_id": ds, "model": {"syntax": mobi_syntax}}
+    analysis_id = client.post("/api/analyses/pls", json=body).json()["id"]
+    req = {
+        "analysis_id": analysis_id,
+        "group_column": "kelompok",
+        "groups": ["A", "B"],
+        "n_boot": 20,
+        "n_perm": 20,
+    }
+    r = client.post("/api/jobs/mga", json=req)
+    assert r.status_code == 202, r.text
+    j = _wait(client, r.json()["id"])
+    assert j["status"] == "done", j
+    assert j["total"] == 60 and j["analysis_id"] == analysis_id
+    a = client.get(f"/api/analyses/{analysis_id}").json()
+    m = a["mga"]
+    assert m["groups"] == ["A", "B"] and sum(m["n"]) == 250
+    assert {"beta_a", "beta_b", "p_henseler", "p_perm", "p_welch"} <= set(m["paths"][0])
+    assert isinstance(m["micom"][0]["compositional"], bool)
+    # Ekspor dan laporan menyertakan MGA.
+    assert client.get(f"/api/analyses/{analysis_id}/export.xlsx").status_code == 200
+    assert client.get(f"/api/analyses/{analysis_id}/report.docx").status_code == 200
+    assert client.get(f"/api/analyses/{analysis_id}/report.pdf").status_code == 200
+
+    bad = {**req, "group_column": "tidak_ada"}
+    assert client.post("/api/jobs/mga", json=bad).status_code == 422
+    bad = {**req, "groups": ["A", "Z"]}
+    j = _wait(client, client.post("/api/jobs/mga", json=bad).json()["id"])
+    assert j["status"] == "failed" and "minimal" in j["error"]
