@@ -23,7 +23,7 @@ from .context import Actor, acting_as, can_access, owner_id
 from .errors import ApiError, not_found
 from .schemas import BootstrapRequest, MGARequest
 from .serialize import bootstrap_result, mga_result, pls_result
-from .services import check_bootstrap_limits, from_record, prepare
+from .services import check_bootstrap_limits, from_record, pooled_comparison, prepare
 from .storage import _ID_RE, analyses, datasets
 
 log = logging.getLogger(__name__)
@@ -55,14 +55,23 @@ def _get(job_id: str):
 
 def submit_bootstrap(req: BootstrapRequest) -> dict[str, Any]:
     """Periksa permintaan, catat pekerjaan, lalu masukkan ke antrean."""
-    _, _, _, prepared = prepare(req)  # kesalahan model/data langsung dilaporkan
+    _, _, eng, prepared = prepare(req)  # kesalahan model/data langsung dilaporkan
     check_bootstrap_limits(req, prepared.n)
-    return _enqueue("bootstrap", req.model_dump(mode="json"), req.n_boot)
+    # Dengan pemusatan per kelompok, model gabungan juga di-bootstrap sebagai pembanding.
+    total = req.n_boot * (2 if eng.center_by else 1)
+    return _enqueue("bootstrap", req.model_dump(mode="json"), total)
 
 
 def _check_mga(req: MGARequest):
     record = analyses.get(req.analysis_id)
     spec, eng = from_record(record)
+    if eng.center_by:
+        raise ApiError(
+            422,
+            "tidak_didukung",
+            "Analisis multigrup belum bisa dipakai bersama pemusatan per kelompok. Jalankan "
+            "analisis tanpa pemusatan untuk membandingkan kelompok.",
+        )
     if spec.interactions:
         raise ApiError(
             422,
@@ -201,6 +210,13 @@ def _run_bootstrap(req: BootstrapRequest, progress) -> str:
         "dataset_filename": meta.filename,
         "result": pls_result(boot.original),
         "bootstrap": bootstrap_result(boot),
+        "pooled": pooled_comparison(
+            datasets.load(meta.id),
+            spec,
+            eng,
+            req,
+            on_progress=lambda done: progress(req.n_boot + done),
+        ),
     }
     return analyses.put(record)
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, SESSION_EXPIRED, type AuthStatus } from './api/client'
-import type { Analysis, AnalysisSettings, Dataset, ModelSpec, ProjectState } from './api/types'
+import type { Analysis, AnalysisSettings, Dataset, ModelReportInfo, ModelSpec, ProjectState } from './api/types'
+import { emptyReportInfo } from './features/results/reportInfo'
 import { AnalysisStep } from './features/analysis/AnalysisStep'
 import { DataStep } from './features/data/DataStep'
 import { ModelStep } from './features/model/ModelStep'
@@ -44,6 +45,7 @@ export default function App() {
   const [view, setView] = useState<View>('work')
   const [settings, setSettings] = useState<AnalysisSettings>(defaultSettings)
   const [boot, setBoot] = useState({ nBoot: 500, seed: 1 })
+  const [reportInfo, setReportInfo] = useState<ModelReportInfo>(emptyReportInfo)
   const [project, setProject] = useState<{ id: string; name: string } | null>(null)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const [projectWarnings, setProjectWarnings] = useState<string[]>([])
@@ -59,8 +61,9 @@ export default function App() {
       settings,
       n_boot: boot.nBoot,
       seed: boot.seed,
+      model_report: reportInfo,
     }),
-    [dataset, analysis, spec, layout, settings, boot],
+    [dataset, analysis, spec, layout, settings, boot, reportInfo],
   )
 
   // Simpan otomatis (jeda 1 detik setelah perubahan terakhir).
@@ -97,6 +100,7 @@ export default function App() {
       settings: { ...defaultSettings, ...st.settings },
       n_boot: st.n_boot ?? 500,
       seed: st.seed ?? 1,
+      model_report: { ...emptyReportInfo, ...st.model_report },
     }
     lastSaved.current = JSON.stringify(next)
     setDataset(ds)
@@ -106,6 +110,7 @@ export default function App() {
     setLayout(next.layout as Layout)
     setSettings(next.settings)
     setBoot({ nBoot: next.n_boot, seed: next.seed })
+    setReportInfo(next.model_report ?? emptyReportInfo)
     setProject({ id: p.id, name: p.name })
     setSaveStatus('idle')
     setProjectWarnings(warnings)
@@ -135,6 +140,7 @@ export default function App() {
     setLayout({})
     setSettings(defaultSettings)
     setBoot({ nBoot: 500, seed: 1 })
+    setReportInfo(emptyReportInfo)
     setSaveStatus('idle')
     setProjectWarnings([])
     localStorage.removeItem(LAST_PROJECT)
@@ -321,7 +327,16 @@ export default function App() {
             seed={boot.seed}
             onBoot={(nBoot, seed) => setBoot({ nBoot, seed })}
           />
-          {analysis && <ResultsView analysis={analysis} layout={layout} onLayout={setLayout} onAnalysis={setAnalysis} />}
+          {analysis && (
+            <ResultsView
+              analysis={analysis}
+              layout={layout}
+              onLayout={setLayout}
+              onAnalysis={setAnalysis}
+              reportInfo={reportInfo}
+              onReportInfo={setReportInfo}
+            />
+          )}
         </div>
       </main>
       <footer className="site-footer">

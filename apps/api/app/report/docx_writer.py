@@ -12,7 +12,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
-from .content import Bullets, Figure, Heading, Para, Report, Table
+from .content import Bullets, Cover, Figure, Heading, Numbered, PageBreak, Para, Report, Table
 
 RED = RGBColor(0xB4, 0x23, 0x18)
 HEADER_FILL = "DCE6F1"
@@ -130,6 +130,28 @@ def _figure(doc, block: Figure) -> None:
         _new_section(doc, landscape=False)
 
 
+_COVER_STYLE = {
+    "label": (Pt(13), True, False),
+    "title": (Pt(18), True, False),
+    "normal": (Pt(12), False, False),
+    "small": (Pt(11), False, True),
+}
+
+
+def _cover(doc, block: Cover) -> None:
+    for _ in range(3):
+        doc.add_paragraph()
+    for text, style in block.lines:
+        size, bold, italic = _COVER_STYLE.get(style, _COVER_STYLE["normal"])
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_after = Pt(14 if style in ("label", "title") else 6)
+        r = p.add_run(text)
+        r.font.size = size
+        r.bold = bold
+        r.italic = italic
+
+
 def write_docx(report: Report) -> bytes:
     doc = Document()
     normal = doc.styles["Normal"]
@@ -138,11 +160,12 @@ def write_docx(report: Report) -> bytes:
     for section in doc.sections:
         section.left_margin = section.right_margin = Cm(2.5)
 
-    doc.add_heading(report.title, level=0)
-    sub = doc.add_paragraph()
-    r = sub.add_run(report.subtitle)
-    r.italic = True
-    r.font.color.rgb = RGBColor(0x6B, 0x72, 0x80)
+    if not (report.blocks and isinstance(report.blocks[0], Cover)):
+        doc.add_heading(report.title, level=0)
+        sub = doc.add_paragraph()
+        r = sub.add_run(report.subtitle)
+        r.italic = True
+        r.font.color.rgb = RGBColor(0x6B, 0x72, 0x80)
 
     for block in report.blocks:
         if isinstance(block, Heading):
@@ -153,6 +176,16 @@ def write_docx(report: Report) -> bytes:
         elif isinstance(block, Bullets):
             for item in block.items:
                 doc.add_paragraph(item, style="List Bullet")
+        elif isinstance(block, Numbered):
+            for k, item in enumerate(block.items, 1):
+                p = doc.add_paragraph(style="List Paragraph")
+                p.paragraph_format.left_indent = Cm(0.9)
+                p.paragraph_format.first_line_indent = Cm(-0.6)
+                p.add_run(f"{k}.\t{item}")
+        elif isinstance(block, PageBreak):
+            doc.add_page_break()
+        elif isinstance(block, Cover):
+            _cover(doc, block)
         elif isinstance(block, Table):
             _table(doc, block)
         elif isinstance(block, Figure):

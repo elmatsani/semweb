@@ -34,10 +34,14 @@ export type AnalysisSettings = {
   missing_value: number | null
   /** Consistent PLS (PLSc): konstruk reflektif sebagai common factor. */
   consistent?: boolean
+  /** Kolom kelompok untuk memusatkan indikator per kelompok (analisis within). */
+  center_by?: string | null
 }
 
 export type PLSResult = {
   settings?: AnalysisSettings & { max_iter?: number; tol?: number }
+  /** Jumlah kelompok bila indikator dipusatkan per kelompok. */
+  n_groups?: number | null
   n: number
   n_original: number
   missing_counts: Record<string, number>
@@ -234,6 +238,7 @@ export type Analysis = {
   predict?: PredictResult | null
   mga?: MGAResult | null
   ipma?: IPMAResult | null
+  pooled?: PooledResult | null
 }
 
 export type Validation = { valid: boolean; problems: string[]; spec: ModelSpec | null }
@@ -247,6 +252,38 @@ export type ProjectState = {
   settings: AnalysisSettings
   n_boot: number
   seed: number
+  model_report?: ModelReportInfo
+}
+
+/** Hasil model gabungan (tanpa pemusatan per kelompok) sebagai pembanding analisis within. */
+export type PooledResult = {
+  n: number
+  paths: { from: string; to: string; coefficient: number | null; p: number | null }[]
+  r_squared: { construct: string; r2: number | null }[]
+  bootstrapped: boolean
+}
+
+export type ModelReportInfo = {
+  title: string
+  program: string
+  organization: string
+  institution: string
+  year: string
+  city: string
+  date: string
+  team: { role: string; name: string; affiliation: string }[]
+  constructs: { code: string; name: string; layer: string }[]
+  hypotheses: { label: string; from: string; to: string; sign: 'positif' | 'negatif' }[]
+  sections: Record<string, string>
+  include_appendix: boolean
+}
+
+export type ReportSection = { key: string; title: string; hint: string }
+
+export type ReportTemplate = {
+  front: ReportSection[]
+  chapters: { title: string; sections: ReportSection[] }[]
+  back: ReportSection[]
 }
 
 export type ProjectSummary = {

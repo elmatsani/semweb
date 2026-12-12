@@ -135,7 +135,7 @@ def predict_pls(
     prepared = (
         data
         if isinstance(data, PreparedData)
-        else prepare_data(data, spec, settings.missing, settings.missing_value)
+        else prepare_data(data, spec, settings.missing, settings.missing_value, settings.center_by)
     )
     if spec.interactions:
         raise ModelError("PLSpredict belum tersedia untuk model dengan efek moderasi.")
@@ -247,7 +247,7 @@ def blindfolding(
     prepared = (
         data
         if isinstance(data, PreparedData)
-        else prepare_data(data, spec, settings.missing, settings.missing_value)
+        else prepare_data(data, spec, settings.missing, settings.missing_value, settings.center_by)
     )
     if spec.interactions:
         raise ModelError("Blindfolding belum tersedia untuk model dengan efek moderasi.")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
 from typing import Any, Literal
 
 from fastapi import APIRouter
@@ -11,10 +12,10 @@ from semweb_engine import blindfolding, bootstrap, estimate, ipma, predict_pls, 
 from ..config import settings
 from ..errors import ApiError
 from ..exporters.xlsx import build_workbook
-from ..report import make_report, write_docx, write_pdf
-from ..schemas import BootstrapRequest, PLSRequest
+from ..report import make_model_report, make_report, write_docx, write_pdf
+from ..schemas import BootstrapRequest, ModelReportInfo, PLSRequest
 from ..serialize import bootstrap_result, ipma_result, pls_result, predict_result
-from ..services import check_bootstrap_limits, from_record, prepare
+from ..services import check_bootstrap_limits, from_record, pooled_comparison, prepare
 from ..storage import analyses, datasets
 
 router = APIRouter(prefix="/api/analyses", tags=["analisis"])
@@ -32,6 +33,7 @@ def _public(analysis_id: str, record: dict[str, Any]) -> dict[str, Any]:
         "predict": record.get("predict"),
         "mga": record.get("mga"),
         "ipma": record.get("ipma"),
+        "pooled": record.get("pooled"),
     }
 
 
@@ -45,6 +47,7 @@ def run_pls(req: PLSRequest) -> dict[str, Any]:
         "dataset_id": meta.id,
         "dataset_filename": meta.filename,
         "result": pls_result(result),
+        "pooled": pooled_comparison(datasets.load(meta.id), spec, eng),
     }
     return _public(analyses.put(record), record)
 
@@ -70,6 +73,7 @@ def run_bootstrap(req: BootstrapRequest) -> dict[str, Any]:
             ci=req.ci,
             n_workers=settings.bootstrap_workers,
         )
+        pooled = pooled_comparison(datasets.load(meta.id), spec, eng, req)
     finally:
         _boot_slots.release()
     record = {
@@ -78,6 +82,7 @@ def run_bootstrap(req: BootstrapRequest) -> dict[str, Any]:
         "dataset_filename": meta.filename,
         "result": pls_result(boot.original),
         "bootstrap": bootstrap_result(boot),
+        "pooled": pooled,
     }
     return _public(analyses.put(record), record)
 
@@ -101,7 +106,7 @@ def run_predict(analysis_id: str, req: PredictRequest) -> dict[str, Any]:
     record = analyses.get(analysis_id)
     spec, eng = from_record(record)
     frame = datasets.load(record["dataset_id"])
-    prepared = prepare_data(frame, spec, eng.missing, eng.missing_value)
+    prepared = prepare_data(frame, spec, eng.missing, eng.missing_value, eng.center_by)
     if prepared.n < req.k * 2:
         raise ApiError(422, "data_terlalu_sedikit", f"Data terlalu sedikit untuk {req.k} lipatan.")
     pred = predict_pls(
@@ -121,9 +126,14 @@ class IPMARequest(BaseModel):
 
 @router.post("/{analysis_id}/ipma")
 def run_ipma(analysis_id: str, req: IPMARequest) -> dict[str, Any]:
-    """IPMA untuk hasil analisis yang sudah ada (disimpan bersamanya)."""
+    """IPMA untuk hasil analisis yang sudah ada (disimpan bersamanya).
+
+    Kinerja (skala 0-100) memerlukan data asli, sehingga IPMA selalu dihitung tanpa
+    pemusatan per kelompok.
+    """
     record = analyses.get(analysis_id)
     spec, eng = from_record(record)
+    eng = replace(eng, center_by=None)
     prepared = prepare_data(
         datasets.load(record["dataset_id"]), spec, eng.missing, eng.missing_value
     )
@@ -153,6 +163,10 @@ class ReportRequest(BaseModel):
     layout: dict[str, dict[str, Any]] | None = None
 
 
+class ModelReportRequest(ReportRequest):
+    info: ModelReportInfo = ModelReportInfo()
+
+
 def _report_response(analysis_id: str, fmt: str, layout: dict[str, Any] | None) -> Response:
     report = make_report(analyses.get(analysis_id), layout)
     if fmt == "docx":
@@ -168,6 +182,36 @@ def _report_response(analysis_id: str, fmt: str, layout: dict[str, Any] | None) 
             "Content-Disposition": f'attachment; filename="laporan-semweb-{analysis_id[:8]}.{fmt}"'
         },
     )
+
+
+def _model_report_response(analysis_id: str, fmt: str, req: ModelReportRequest) -> Response:
+    report = make_model_report(analyses.get(analysis_id), req.info.to_dict(), req.layout)
+    content = write_docx(report) if fmt == "docx" else write_pdf(report)
+    media = (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        if fmt == "docx"
+        else "application/pdf"
+    )
+    return Response(
+        content,
+        media_type=media,
+        headers={
+            "Content-Disposition": f'attachment; filename="laporan-model-{analysis_id[:8]}.{fmt}"'
+        },
+    )
+
+
+@router.post("/{analysis_id}/model-report.docx")
+def export_model_docx(analysis_id: str, req: ModelReportRequest) -> Response:
+    """Laporan Model berformat Panduan OR TKPEKM (Word): BAB III dari hasil analisis,
+    bagian narasi dari isian pengguna."""
+    return _model_report_response(analysis_id, "docx", req)
+
+
+@router.post("/{analysis_id}/model-report.pdf")
+def export_model_pdf(analysis_id: str, req: ModelReportRequest) -> Response:
+    """Laporan Model berformat Panduan OR TKPEKM (PDF)."""
+    return _model_report_response(analysis_id, "pdf", req)
 
 
 @router.get("/{analysis_id}/report.docx")

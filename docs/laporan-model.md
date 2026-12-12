@@ -1,0 +1,49 @@
+# Laporan Model (format Panduan OR TKPEKM)
+
+SEMWEB dapat membuat **Laporan Model** berformat Panduan OR TKPEKM (BRIN) langsung dari hasil
+analisis PLS-SEM. Buka tab **Laporan Model** di langkah Hasil.
+
+## Yang diisi otomatis
+
+- Halaman judul dan tabel tim penyusun (dari isian identitas)
+- BAB II B: tabel dimensi (kode, nama, lapis, jumlah indikator) dan daftar hipotesis
+- BAB III A: diagram model struktural hasil estimasi
+- BAB III B: ringkasan kualitas pengukuran (loading, rho_C, AVE, HTMT, VIF), tabel uji hipotesis
+  (H, jalur, β, t, p, status Didukung/Tidak didukung, dan β gabungan bila analisis per kelompok),
+  R², Q² dan PLSpredict, efek tidak langsung yang signifikan, serta IPMA bila sudah dijalankan
+- Lampiran: seluruh hasil analisis SEMWEB (sama dengan Laporan Word biasa)
+
+## Yang diisi pengguna
+
+- Identitas: judul model, kegiatan, organisasi riset, lembaga, tahun, kota dan tanggal, tim
+- Nama lengkap dan lapis tiap konstruk
+- Label hipotesis (H1, H2, ...) dan arah dugaan (positif/negatif) tiap jalur
+- Narasi tiap bab: kata pengantar, abstraksi, BAB I, BAB II, pembahasan BAB III, BAB IV,
+  BAB V, ucapan terima kasih, daftar pustaka, lampiran. Bagian yang kosong ditulis
+  `[Lengkapi: ...]` agar mudah dilengkapi di Word.
+
+Format teks narasi: baris kosong memisahkan paragraf, `- ` membuat butir, `1. ` membuat daftar
+bernomor, `### ` membuat subjudul, dan baris berawalan `|` membuat tabel:
+
+```
+| Pihak | Peran |
+|---|---|
+| Pemerintah desa | Memimpin diagnosis |
+```
+
+Isian tersimpan bersama proyek.
+
+## Analisis di dalam kelompok (within)
+
+Bila responden berasal dari beberapa kelompok (mis. desa), pilih kolom kelompok pada
+**Analisis di dalam kelompok** di langkah Analisis. Setiap indikator dikurangi rata-rata
+kelompoknya (setara efek tetap kelompok), bootstrapping diambil terstratifikasi per kelompok,
+dan model gabungan (tanpa pemusatan) ikut diestimasi serta di-bootstrap sebagai pembanding.
+Statistik deskriptif dan IPMA tetap memakai data asli. Analisis multigrup belum bisa dipakai
+bersama pemusatan per kelompok.
+
+## Di luar cakupan SEMWEB
+
+Analisis yang bukan PLS-SEM, seperti NCA, ICC, indeks komposit dengan bobot AHP dan simulasi
+Monte Carlo, CVPAT, atau korelasi dengan data observasi, perlu dihitung dengan alat lain lalu
+ditempel ke narasi.

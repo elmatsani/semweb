@@ -125,6 +125,23 @@ def _summary(
     )
 
 
+def _resample_index(
+    rng: np.random.Generator, n: int, rows: int, groups: np.ndarray | None
+) -> np.ndarray:
+    """Indeks baris tiap resampel. Dengan ``groups`` resampel diambil terstratifikasi:
+    setiap kelompok mempertahankan jumlah barisnya (dipakai pada pemusatan per kelompok)."""
+    if groups is None:
+        return rng.integers(0, rows, size=(n, rows))
+    index = np.empty((n, rows), dtype=np.int64)
+    start = 0
+    for g in dict.fromkeys(groups.tolist()):
+        members = np.flatnonzero(groups == g)
+        m = len(members)
+        index[:, start : start + m] = members[rng.integers(0, m, size=(n, m))]
+        start += m
+    return index
+
+
 def bootstrap(
     data: pd.DataFrame | PreparedData,
     spec: ModelSpec,
@@ -150,7 +167,7 @@ def bootstrap(
     prepared = (
         data
         if isinstance(data, PreparedData)
-        else prepare_data(data, spec, settings.missing, settings.missing_value)
+        else prepare_data(data, spec, settings.missing, settings.missing_value, settings.center_by)
     )
     original = estimate(prepared, spec, settings)
     st = original._st
@@ -158,7 +175,7 @@ def bootstrap(
     rows = raw.shape[0]
 
     rng = np.random.default_rng(seed)
-    index = rng.integers(0, rows, size=(n, rows))
+    index = _resample_index(rng, n, rows, prepared.groups)
 
     chunk_size = max(1, min(50, -(-n // max(1, n_workers * 4))))
     chunks = [index[i : i + chunk_size] for i in range(0, n, chunk_size)]

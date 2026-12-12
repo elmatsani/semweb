@@ -1635,3 +1635,14 @@ button.danger:hover:not(:disabled) {
   background: #912018;
   border-color: #912018;
 }
+
+/* Laporan Model: bagian narasi yang bisa dibuka-tutup */
+.report-section {
+  margin: 0.2rem 0;
+}
+
+.report-section textarea {
+  width: 100%;
+  margin: 0.3rem 0 0.6rem;
+  font-family: inherit;
+}
