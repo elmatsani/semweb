@@ -11,11 +11,14 @@ from datetime import UTC, datetime
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     Column,
     DateTime,
+    Integer,
     MetaData,
     String,
     Table,
+    Text,
     create_engine,
     event,
 )
@@ -51,6 +54,25 @@ analyses = Table(
     Column("dataset_id", String(32), index=True),
     Column("record", JSON, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False, default=now, index=True),
+)
+
+# Antrean bootstrapping: status dan progres tiap pekerjaan.
+jobs = Table(
+    "jobs",
+    metadata,
+    Column("id", String(32), primary_key=True),
+    Column("kind", String(20), nullable=False),
+    # queued | running | done | failed | cancelled
+    Column("status", String(12), nullable=False, index=True),
+    Column("request", JSON, nullable=False),
+    Column("done", Integer, nullable=False, default=0),
+    Column("total", Integer, nullable=False),
+    Column("cancel_requested", Boolean, nullable=False, default=False),
+    Column("analysis_id", String(32)),
+    Column("error", Text),
+    Column("created_at", DateTime(timezone=True), nullable=False, default=now, index=True),
+    Column("started_at", DateTime(timezone=True)),
+    Column("finished_at", DateTime(timezone=True)),
 )
 
 

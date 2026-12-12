@@ -7,26 +7,61 @@
 # Untuk HTTPS otomatis di VPS dengan domain: docker compose --profile https up -d --build
 # Panduan lengkap: docs/instalasi.md
 
+x-api-env: &api-env
+  SEMWEB_DATABASE_URL: postgresql+psycopg://semweb:${SEMWEB_DB_PASSWORD:-semweb}@db:5432/semweb
+  SEMWEB_REDIS_URL: redis://redis:6379/0
+  SEMWEB_RETENTION_DAYS: ${SEMWEB_RETENTION_DAYS:-30}
+  SEMWEB_MAX_BOOTSTRAP: ${SEMWEB_MAX_BOOTSTRAP:-2000}
+  SEMWEB_BOOTSTRAP_WORKERS: ${SEMWEB_BOOTSTRAP_WORKERS:-}
+
 services:
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+    image: semweb-api
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started
     environment:
-      SEMWEB_DATABASE_URL: postgresql+psycopg://semweb:${SEMWEB_DB_PASSWORD:-semweb}@db:5432/semweb
+      <<: *api-env
       SEMWEB_PASSWORD: ${SEMWEB_PASSWORD:-}
       SEMWEB_SECRET_KEY: ${SEMWEB_SECRET_KEY:-}
       SEMWEB_COOKIE_SECURE: ${SEMWEB_COOKIE_SECURE:-0}
-      SEMWEB_RETENTION_DAYS: ${SEMWEB_RETENTION_DAYS:-30}
       SEMWEB_MAX_UPLOAD_MB: ${SEMWEB_MAX_UPLOAD_MB:-20}
-      SEMWEB_MAX_BOOTSTRAP: ${SEMWEB_MAX_BOOTSTRAP:-2000}
-      SEMWEB_BOOTSTRAP_WORKERS: ${SEMWEB_BOOTSTRAP_WORKERS:-}
     volumes:
       - semweb-data:/data
+
+  # Menjalankan bootstrapping dari antrean (Redis), terpisah dari API.
+  worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: semweb-api
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      <<: *api-env
+    command:
+      - sh
+      - -c
+      - exec celery -A app.tasks worker --pool threads --concurrency ${SEMWEB_MAX_CONCURRENT_BOOTSTRAPS:-2} --loglevel info
+    healthcheck:
+      disable: true
+    volumes:
+      - semweb-data:/data
+
+  # Antrean pekerjaan. appendonly agar antrean tidak hilang saat dijalankan ulang.
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - semweb-redis:/data
 
   # Basis data proyek dan hasil analisis. Tidak dibuka ke luar kontainer.
   db:
@@ -73,5 +108,6 @@ services:
 volumes:
   semweb-data:
   semweb-db:
+  semweb-redis:
   caddy-data:
   caddy-config:

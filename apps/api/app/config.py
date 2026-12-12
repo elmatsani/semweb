@@ -47,6 +47,8 @@ class Settings:
     # Dataset yang tidak diakses lebih lama dari ini dihapus otomatis (0 = tidak pernah).
     retention_days: int = field(default_factory=lambda: _int("SEMWEB_RETENTION_DAYS", 30))
     # Kosong = SQLite di data_dir. Docker Compose memakai PostgreSQL.
+    # Antrean bootstrap Celery. Kosong = antrean di dalam proses API (pengembangan/uji).
+    redis_url: str = field(default_factory=lambda: os.environ.get("SEMWEB_REDIS_URL", ""))
     database_url: str = field(default_factory=lambda: os.environ.get("SEMWEB_DATABASE_URL", ""))
 
 

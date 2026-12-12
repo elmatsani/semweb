@@ -116,3 +116,15 @@ export type ProjectSummary = {
 }
 
 export type Project = ProjectSummary & { state: Partial<ProjectState> }
+
+export type Job = {
+  id: string
+  status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+  done: number
+  total: number
+  analysis_id: string | null
+  error: string | null
+  cancel_requested: boolean
+  /** Jumlah pekerjaan lain yang antre di depan (hanya saat status queued). */
+  queue_position: number | null
+}

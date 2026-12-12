@@ -2,6 +2,7 @@ import type {
   Analysis,
   AnalysisSettings,
   Dataset,
+  Job,
   Matrix,
   ModelSpec,
   Project,
@@ -95,6 +96,21 @@ export const api = {
       '/api/analyses/bootstrap',
       json({ dataset_id: datasetId, model: { spec }, settings, n_boot: nBoot, seed }),
     )
+  },
+  startBootstrap(
+    datasetId: string,
+    spec: ModelSpec,
+    settings: AnalysisSettings,
+    nBoot: number,
+    seed: number,
+  ): Promise<Job> {
+    return request('/api/jobs/bootstrap', json({ dataset_id: datasetId, model: { spec }, settings, n_boot: nBoot, seed }))
+  },
+  getJob(id: string): Promise<Job> {
+    return request(`/api/jobs/${id}`)
+  },
+  cancelJob(id: string): Promise<Job> {
+    return request(`/api/jobs/${id}/cancel`, { method: 'POST' })
   },
   getDataset(id: string): Promise<Dataset> {
     return request(`/api/datasets/${id}`)
