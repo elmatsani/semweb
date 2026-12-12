@@ -6,7 +6,9 @@ import { DataStep } from './features/data/DataStep'
 import { ModelStep } from './features/model/ModelStep'
 import type { Layout } from './features/model/diagram/layout'
 import { emptySpec } from './features/model/syntax'
-import { LoginView } from './features/auth/LoginView'
+import { AuthScreens } from './features/auth/AuthScreens'
+import { ProfileView } from './features/account/ProfileView'
+import { UserMenu, type MenuAction } from './features/account/UserMenu'
 import { ProjectBar, type SaveStatus } from './features/project/ProjectBar'
 import { Messages } from './components/Messages'
 import { Logo } from './components/brand/Logo'
@@ -16,7 +18,15 @@ import { language, LANGUAGES, setLanguage, t, type Language } from './i18n'
 type Health = { status: string; engine_version: string }
 
 const defaultSettings: AnalysisSettings = { weighting: 'path', missing: 'mean', missing_value: null, consistent: false }
-const LAST_PROJECT = 'semweb:last-project'
+// Proyek terakhir disimpan per pengguna agar tidak tertukar saat berganti akun.
+let LAST_PROJECT = 'semweb:last-project'
+const RESET_PATH = '/reset-password'
+
+function initialResetToken(): string | null {
+  return window.location.pathname === RESET_PATH ? new URLSearchParams(window.location.search).get('token') : null
+}
+
+type View = 'work' | 'profile'
 
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null)
@@ -29,6 +39,8 @@ export default function App() {
   const [layout, setLayout] = useState<Layout>({})
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [auth, setAuth] = useState<AuthStatus | null>(null)
+  const [resetToken, setResetToken] = useState<string | null>(initialResetToken)
+  const [view, setView] = useState<View>('work')
   const [settings, setSettings] = useState<AnalysisSettings>(defaultSettings)
   const [boot, setBoot] = useState({ nBoot: 500, seed: 1 })
   const [project, setProject] = useState<{ id: string; name: string } | null>(null)
@@ -136,7 +148,7 @@ export default function App() {
       .authStatus()
       .then(setAuth)
       .catch(() => undefined)
-    const expired = () => setAuth({ required: true, authenticated: false })
+    const expired = () => setAuth((a) => (a ? { ...a, authenticated: false, user: null } : a))
     window.addEventListener(SESSION_EXPIRED, expired)
     return () => window.removeEventListener(SESSION_EXPIRED, expired)
   }, [])
@@ -144,8 +156,9 @@ export default function App() {
   // Buka lagi proyek terakhir (mis. setelah halaman dimuat ulang), sekali setelah boleh masuk.
   const restored = useRef(false)
   useEffect(() => {
-    if (!auth || (auth.required && !auth.authenticated) || restored.current) return
+    if (!auth?.user || restored.current) return
     restored.current = true
+    LAST_PROJECT = `semweb:last-project:${auth.user.id}`
     const last = localStorage.getItem(LAST_PROJECT)
     if (last) openProject(last).catch(() => localStorage.removeItem(LAST_PROJECT))
   }, [auth, openProject])
@@ -160,11 +173,48 @@ export default function App() {
   async function logout() {
     setAuth(await api.logout())
     newProject()
+    restored.current = false
+    setView('work')
   }
 
-  if (auth?.required && !auth.authenticated) {
-    return <LoginView onLogin={setAuth} />
+  function signedIn(next: AuthStatus) {
+    // Pengguna lain bisa masuk di browser yang sama: mulai dari ruang kerja kosong.
+    if (next.user?.id !== auth?.user?.id) {
+      newProject()
+      restored.current = false
+    }
+    setView('work')
+    setAuth(next)
   }
+
+  function menuAction(a: MenuAction) {
+    if (a === 'logout') void logout()
+    else if (a === 'profile') setView('profile')
+  }
+
+  if (!auth) {
+    return (
+      <div className="splash" aria-busy="true">
+        <Logo height={48} />
+        {offline && <p className="msg msg-error">{t('status.error')}</p>}
+      </div>
+    )
+  }
+
+  if (!auth.user || resetToken) {
+    return (
+      <AuthScreens
+        status={auth}
+        onAuth={signedIn}
+        resetToken={resetToken}
+        onResetDone={() => {
+          window.history.replaceState(null, '', '/')
+          setResetToken(null)
+        }}
+      />
+    )
+  }
+  const user = auth.user
 
   const columns =
     dataset?.profile.filter((c) => c.type === 'numerik' && c.valid_name).map((c) => c.name) ?? []
@@ -183,7 +233,7 @@ export default function App() {
           <a className="brand" href="/" aria-label="SEMWEB">
             <Logo height={40} />
           </a>
-          <nav className="stepper" aria-label={t('nav.workflow')}>
+          <nav className={view === 'work' ? 'stepper' : 'stepper invisible'} aria-label={t('nav.workflow')}>
             {steps.map((s, i) => (
               <a
                 key={s.id}
@@ -218,53 +268,59 @@ export default function App() {
                 ))}
               </select>
             </label>
-            {auth?.required && (
-              <button className="ghost" onClick={() => void logout()}>
-                {t('auth.logout')}
-              </button>
-            )}
+            <UserMenu user={user} onAction={menuAction} />
           </div>
         </div>
       </header>
       <main className="app">
         {offline && <p className="msg msg-error">{t('status.error')}</p>}
-        <ProjectBar
-          project={project}
-          status={saveStatus}
-          onCreate={createProject}
-          onRename={renameProject}
-          onOpen={openProject}
-          onNew={newProject}
-          onDeleted={(id) => {
-            if (project?.id === id) newProject()
-          }}
-        />
-        <Messages kind="warning" items={projectWarnings} />
-        <DataStep dataset={dataset} onChange={changeDataset} />
-        <ModelStep
-          columns={columns}
-          datasetId={dataset?.id ?? null}
-          spec={spec}
-          onChange={(s) => {
-            setSpec(s)
-            setValid(false)
-          }}
-          onValidity={onValidity}
-          layout={layout}
-          onLayout={setLayout}
-        />
-        <AnalysisStep
-          datasetId={dataset?.id ?? null}
-          spec={spec}
-          ready={Boolean(dataset) && valid}
-          onResult={setAnalysis}
-          settings={settings}
-          onSettings={setSettings}
-          nBoot={boot.nBoot}
-          seed={boot.seed}
-          onBoot={(nBoot, seed) => setBoot({ nBoot, seed })}
-        />
-        {analysis && <ResultsView analysis={analysis} layout={layout} onLayout={setLayout} onAnalysis={setAnalysis} />}
+        {view === 'profile' && (
+          <ProfileView
+            user={user}
+            onUser={(u) => setAuth({ ...auth, user: u })}
+            onBack={() => setView('work')}
+          />
+        )}
+        {/* Ruang kerja tetap terpasang saat membuka profil agar isian tidak hilang. */}
+        <div hidden={view !== 'work'}>
+          <ProjectBar
+            project={project}
+            status={saveStatus}
+            onCreate={createProject}
+            onRename={renameProject}
+            onOpen={openProject}
+            onNew={newProject}
+            onDeleted={(id) => {
+              if (project?.id === id) newProject()
+            }}
+          />
+          <Messages kind="warning" items={projectWarnings} />
+          <DataStep dataset={dataset} onChange={changeDataset} />
+          <ModelStep
+            columns={columns}
+            datasetId={dataset?.id ?? null}
+            spec={spec}
+            onChange={(s) => {
+              setSpec(s)
+              setValid(false)
+            }}
+            onValidity={onValidity}
+            layout={layout}
+            onLayout={setLayout}
+          />
+          <AnalysisStep
+            datasetId={dataset?.id ?? null}
+            spec={spec}
+            ready={Boolean(dataset) && valid}
+            onResult={setAnalysis}
+            settings={settings}
+            onSettings={setSettings}
+            nBoot={boot.nBoot}
+            seed={boot.seed}
+            onBoot={(nBoot, seed) => setBoot({ nBoot, seed })}
+          />
+          {analysis && <ResultsView analysis={analysis} layout={layout} onLayout={setLayout} onAnalysis={setAnalysis} />}
+        </div>
       </main>
       <footer className="site-footer">
         <span>© SEMWEB · {t('app.tagline')}</span>

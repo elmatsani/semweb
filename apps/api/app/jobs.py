@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 
 from . import db
 from .config import settings
+from .context import Actor, acting_as, can_access, owner_id
 from .errors import ApiError, not_found
 from .schemas import BootstrapRequest, MGARequest
 from .serialize import bootstrap_result, mga_result, pls_result
@@ -47,7 +48,7 @@ def _get(job_id: str):
         raise not_found("Pekerjaan")
     with db.engine.connect() as conn:
         row = conn.execute(select(db.jobs).where(db.jobs.c.id == job_id)).first()
-    if row is None:
+    if row is None or not can_access(row.owner_id):
         raise not_found("Pekerjaan")
     return row
 
@@ -100,6 +101,7 @@ def _enqueue(kind: str, request: dict[str, Any], total: int) -> dict[str, Any]:
             db.jobs.insert().values(
                 id=job_id,
                 kind=kind,
+                owner_id=owner_id(),
                 status="queued",
                 request=request,
                 done=0,
@@ -149,11 +151,15 @@ def run_job(job_id: str) -> None:
         if cancel:
             raise Cancelled
 
+    # Hasil dicatat atas nama pemilik pekerjaan (worker tidak membawa sesi login).
+    owner = Actor(row.owner_id) if row.owner_id else None
     try:
-        if row.kind == "mga":
-            analysis_id = _run_mga(MGARequest.model_validate(row.request), progress)
-        else:
-            analysis_id = _run_bootstrap(BootstrapRequest.model_validate(row.request), progress)
+        with acting_as(owner):
+            if row.kind == "mga":
+                analysis_id = _run_mga(MGARequest.model_validate(row.request), progress)
+            else:
+                req = BootstrapRequest.model_validate(row.request)
+                analysis_id = _run_bootstrap(req, progress)
         _update(
             job_id,
             status="done",

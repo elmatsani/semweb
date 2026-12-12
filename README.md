@@ -86,7 +86,7 @@ Dataset di `tests/fixtures/` berasal dari paket seminr dan hanya dipakai untuk p
 Untuk server lokal atau VPS pribadi, lihat **[docs/instalasi.md](docs/instalasi.md)**. Ringkasnya:
 
 ```bash
-cp .env.example .env   # isi SEMWEB_PASSWORD dan SEMWEB_SECRET_KEY
+cp .env.example .env   # isi akun admin pertama (atau daftar sebagai pengguna pertama)
 docker compose up -d --build
 # buka http://localhost:8080
 ```
@@ -112,7 +112,8 @@ cd apps/web && npm install && npm run dev
 - [x] Mesin PLS reflektif + golden test terhadap seminr
 - [x] API: unggah CSV, validasi model, estimasi PLS, bootstrapping, ekspor XLSX
 - [x] Antarmuka: unggah data, form dan sintaks model, tabel hasil, ekspor
-- [x] Paket Docker Compose (lokal/VPS, HTTPS opsional) dengan login sederhana satu kata sandi
+- [x] Paket Docker Compose (lokal/VPS, HTTPS opsional)
+- [x] Akun pengguna: daftar, masuk, lupa/atur ulang kata sandi (SMTP), profil, proyek per pengguna
 - [ ] Login SSO institusi dan penyimpanan PostgreSQL (ditunda)
 
 ## Roadmap Fase 2

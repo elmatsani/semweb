@@ -1,4 +1,4 @@
-import { t } from '../i18n'
+import { hasKey, t } from '../i18n'
 import type {
   Analysis,
   AnalysisSettings,
@@ -29,7 +29,33 @@ export class ApiError extends Error {
 /** Dikirim saat sesi login habis, agar aplikasi menampilkan halaman masuk. */
 export const SESSION_EXPIRED = 'semweb:session-expired'
 
-export type AuthStatus = { required: boolean; authenticated: boolean }
+export type User = {
+  id: string
+  email: string
+  name: string
+  institution: string | null
+  role: 'admin' | 'user'
+  active: boolean
+  created_at: string
+  last_login_at: string | null
+}
+
+export type AuthStatus = {
+  authenticated: boolean
+  user: User | null
+  /** Belum ada pengguna sama sekali: pendaftar pertama menjadi admin. */
+  setup_required: boolean
+  registration: 'open' | 'approval' | 'closed'
+  email_enabled: boolean
+  pending_approval?: boolean
+}
+
+export type Registration = { name: string; email: string; password: string; institution?: string }
+
+/** Pesan galat dari server diterjemahkan lewat kodenya bila ada di katalog (err.<kode>). */
+function translate(code: string | undefined, messages: string[]): string[] {
+  return code && hasKey(`err.${code}`) ? [t(`err.${code}`)] : messages
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
@@ -49,7 +75,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       (Array.isArray(body?.detail)
         ? body.detail.map((d: { msg: string }) => d.msg)
         : [`Permintaan gagal (kode ${res.status}).`])
-    throw new ApiError(res.status, messages)
+    throw new ApiError(res.status, translate(body?.error?.code, messages))
   }
   return body as T
 }
@@ -64,11 +90,26 @@ export const api = {
   authStatus(): Promise<AuthStatus> {
     return request('/api/auth/status')
   },
-  login(password: string): Promise<AuthStatus> {
-    return request('/api/auth/login', json({ password }))
+  login(email: string, password: string): Promise<AuthStatus> {
+    return request('/api/auth/login', json({ email, password }))
+  },
+  register(body: Registration): Promise<AuthStatus> {
+    return request('/api/auth/register', json(body))
   },
   logout(): Promise<AuthStatus> {
     return request('/api/auth/logout', { method: 'POST' })
+  },
+  forgotPassword(email: string): Promise<{ ok: boolean; email_enabled: boolean }> {
+    return request('/api/auth/forgot', json({ email }))
+  },
+  resetPassword(token: string, password: string): Promise<AuthStatus> {
+    return request('/api/auth/reset', json({ token, password }))
+  },
+  updateProfile(body: { name?: string; institution?: string }): Promise<User> {
+    return request('/api/auth/me', { ...json(body), method: 'PUT' })
+  },
+  changePassword(current_password: string, new_password: string): Promise<User> {
+    return request('/api/auth/password', json({ current_password, new_password }))
   },
   uploadDataset(file: File): Promise<Dataset> {
     const form = new FormData()

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from .. import db
+from ..context import can_access, owner_id
 from ..errors import ApiError, not_found
 from ..storage import _ID_RE, analyses, datasets
 
@@ -61,7 +62,7 @@ def _row(project_id: str):
         raise not_found("Proyek")
     with db.engine.connect() as conn:
         row = conn.execute(select(db.projects).where(db.projects.c.id == project_id)).first()
-    if row is None:
+    if row is None or not can_access(row.owner_id):
         raise not_found("Proyek")
     return row
 
@@ -100,9 +101,13 @@ def _public(row, with_state: bool = True) -> dict[str, Any]:
 
 @router.get("")
 def list_projects() -> list[dict[str, Any]]:
-    """Daftar proyek, yang terakhir diubah lebih dulu."""
+    """Daftar proyek milik pengguna, yang terakhir diubah lebih dulu."""
+    query = select(db.projects).order_by(db.projects.c.updated_at.desc())
+    me = owner_id()
+    if me is not None:
+        query = query.where(db.projects.c.owner_id == me)
     with db.engine.connect() as conn:
-        rows = conn.execute(select(db.projects).order_by(db.projects.c.updated_at.desc())).all()
+        rows = conn.execute(query).all()
     return [_public(r, with_state=False) for r in rows]
 
 
@@ -114,6 +119,7 @@ def create_project(req: ProjectCreate) -> dict[str, Any]:
         conn.execute(
             db.projects.insert().values(
                 id=project_id,
+                owner_id=owner_id(),
                 name=_clean_name(req.name),
                 dataset_id=state["dataset_id"],
                 analysis_id=state["analysis_id"],

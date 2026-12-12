@@ -62,6 +62,7 @@ def test_cancel_queued_job_and_interrupted(client, dataset_id, mobi_syntax):
             db.jobs.insert().values(
                 id=job_id,
                 kind="bootstrap",
+                owner_id=client.get("/api/auth/me").json()["id"],
                 status="queued",
                 request=body,
                 done=0,
