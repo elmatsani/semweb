@@ -91,7 +91,14 @@ def _openai_key() -> str:
 
 def model_name() -> str | None:
     p = provider()
+    if p == "openai" and settings.openai_model:
+        return settings.openai_model
     return (settings.ai_model or DEFAULT_MODELS[p]) if p else None
+
+
+def openai_models() -> list[str]:
+    """Model utama OpenAI lalu model cadangan, tanpa duplikat, sesuai urutan."""
+    return [m for m in dict.fromkeys([model_name() or "", *settings.openai_fallback_models]) if m]
 
 
 def enabled() -> bool:
@@ -279,41 +286,63 @@ def _call_anthropic(prompt: str) -> tuple[str, str, list[str]]:
     return text, response.model, warnings
 
 
-def _call_openai(prompt: str) -> tuple[str, str, list[str]]:
+def _openai_once(client, params: dict[str, Any]):
     import openai
 
-    params: dict[str, Any] = {
-        "model": model_name(),
-        "instructions": SYSTEM,
-        "input": prompt,
-        "max_output_tokens": 16000,
-        "store": False,
-    }
-    if settings.ai_effort:
-        params["reasoning"] = {"effort": settings.ai_effort}
-    client = _get_openai()
     try:
+        return client.responses.create(**params)
+    except openai.BadRequestError as exc:
+        # Model tanpa penalaran menolak parameter reasoning: ulangi tanpa parameter itu.
+        if "reasoning" not in params or "reasoning" not in str(exc).lower():
+            raise
+        return client.responses.create(**{k: v for k, v in params.items() if k != "reasoning"})
+
+
+def _call_openai(prompt: str) -> tuple[str, str, list[str]]:
+    """Panggil OpenAI; bila model gagal (tidak ada, kuota/sibuk, galat server), coba model
+    cadangan berikutnya dari SEMWEB_OPENAI_FALLBACK_MODEL."""
+    import openai
+
+    client = _get_openai()
+    models = openai_models()
+    last: Exception | None = None
+    for k, model in enumerate(models):
+        params: dict[str, Any] = {
+            "model": model,
+            "instructions": SYSTEM,
+            "input": prompt,
+            "max_output_tokens": 16000,
+            "store": False,
+        }
+        if settings.ai_effort:
+            params["reasoning"] = {"effort": settings.ai_effort}
         try:
-            response = client.responses.create(**params)
-        except openai.BadRequestError as exc:
-            # Model tanpa penalaran menolak parameter reasoning: ulangi tanpa parameter itu.
-            if "reasoning" not in params or "reasoning" not in str(exc).lower():
-                raise
-            params.pop("reasoning")
-            response = client.responses.create(**params)
-    except openai.AuthenticationError as exc:
-        log.warning("Kunci API OpenAI ditolak: %s", exc)
-        raise ApiError(502, "ai_gagal", "Kunci API AI di server ditolak. Hubungi admin.") from exc
-    except openai.RateLimitError as exc:
+            response = _openai_once(client, params)
+        except openai.AuthenticationError as exc:
+            log.warning("Kunci API OpenAI ditolak: %s", exc)
+            raise ApiError(
+                502, "ai_gagal", "Kunci API AI di server ditolak. Hubungi admin."
+            ) from exc
+        except (openai.APIStatusError, openai.APIConnectionError) as exc:
+            log.warning("Model OpenAI %s gagal: %s", model, exc)
+            last = exc
+            continue
+        warnings = []
+        if k > 0:
+            warnings.append(f"Model utama gagal; draf ditulis dengan model cadangan {model}.")
+        if getattr(response, "status", None) == "incomplete":
+            warnings.append("Draf terpotong karena terlalu panjang; periksa bagian akhirnya.")
+        return (response.output_text or "").strip(), response.model, warnings
+    if isinstance(last, openai.RateLimitError):
         raise ApiError(
             429, "ai_sibuk", "Layanan AI sedang sibuk atau kuota habis. Coba lagi nanti."
-        ) from exc
-    except openai.APIStatusError as exc:
-        log.warning("Draf AI gagal (%s): %s", exc.status_code, exc)
-        raise ApiError(502, "ai_gagal", "Layanan AI mengembalikan galat. Coba lagi.") from exc
-    except openai.APIConnectionError as exc:
-        raise ApiError(502, "ai_gagal", "Server SEMWEB tidak bisa menghubungi layanan AI.") from exc
-    warnings = []
-    if getattr(response, "status", None) == "incomplete":
-        warnings.append("Draf terpotong karena terlalu panjang; periksa bagian akhirnya.")
-    return (response.output_text or "").strip(), response.model, warnings
+        )
+    if isinstance(last, openai.APIConnectionError):
+        raise ApiError(502, "ai_gagal", "Server SEMWEB tidak bisa menghubungi layanan AI.")
+    raise ApiError(
+        502,
+        "ai_gagal",
+        "Layanan AI mengembalikan galat untuk semua model ("
+        + ", ".join(models)
+        + "). Periksa nama model di pengaturan server.",
+    )

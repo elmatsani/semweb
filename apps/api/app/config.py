@@ -107,6 +107,18 @@ class Settings:
     )
     # Kosong = model bawaan penyedia (lihat ai_draft.DEFAULT_MODELS).
     ai_model: str = field(default_factory=lambda: os.environ.get("SEMWEB_AI_MODEL", "").strip())
+    # Khusus OpenAI: model utama (menggantikan SEMWEB_AI_MODEL) dan daftar model cadangan,
+    # dipisah koma, yang dicoba berurutan bila model sebelumnya gagal.
+    openai_model: str = field(
+        default_factory=lambda: os.environ.get("SEMWEB_OPENAI_MODEL", "").strip()
+    )
+    openai_fallback_models: tuple[str, ...] = field(
+        default_factory=lambda: tuple(
+            m.strip()
+            for m in os.environ.get("SEMWEB_OPENAI_FALLBACK_MODEL", "").split(",")
+            if m.strip()
+        )
+    )
     # low, medium, high, xhigh, max
     ai_effort: str = field(
         default_factory=lambda: os.environ.get("SEMWEB_AI_EFFORT", "").strip() or "medium"

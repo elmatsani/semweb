@@ -65,6 +65,10 @@ Pengaturan di `.env` (satu folder dengan `docker-compose.yml`), isi salah satu k
   `anthropic`.
 - `SEMWEB_AI_MODEL`: kosong = bawaan (`gpt-6.3-astra` untuk OpenAI, `claude-opus-5-5` untuk
   Anthropic).
+- `SEMWEB_OPENAI_MODEL`: khusus OpenAI, model utama (menggantikan `SEMWEB_AI_MODEL`).
+- `SEMWEB_OPENAI_FALLBACK_MODEL`: khusus OpenAI, daftar model cadangan dipisah koma, mis.
+  `gpt-6.2-sol,gpt-5.6-luna`. Bila model utama gagal (tidak tersedia, kuota habis, galat
+  server), model berikutnya dicoba berurutan; kunci yang ditolak tidak dicoba ulang.
 - `SEMWEB_AI_EFFORT`: tingkat penalaran, `medium` (bawaan), `low`, atau `high`.
 
 Setelah mengubah `.env`, jalankan `docker compose up -d` agar kontainer memakai nilai baru.

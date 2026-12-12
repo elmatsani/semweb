@@ -124,14 +124,19 @@ def test_provider_selection(monkeypatch, ant, oai, choice, expected):
 
 
 class FakeResponses:
-    def __init__(self, reject_reasoning: bool = False):
-        self.calls, self.reject_reasoning = [], reject_reasoning
+    def __init__(self, reject_reasoning: bool = False, missing: tuple[str, ...] = ()):
+        self.calls, self.reject_reasoning, self.missing = [], reject_reasoning, missing
 
     def create(self, **kwargs):
         import httpx
         import openai
 
         self.calls.append(kwargs)
+        if kwargs["model"] in self.missing:
+            req = httpx.Request("POST", "https://api.openai.com/v1/responses")
+            raise openai.NotFoundError(
+                "model not found", response=httpx.Response(404, request=req), body=None
+            )
         if self.reject_reasoning and "reasoning" in kwargs:
             req = httpx.Request("POST", "https://api.openai.com/v1/responses")
             raise openai.BadRequestError(
@@ -163,3 +168,30 @@ def test_openai_provider(client, dataset_id, mobi_syntax, monkeypatch, reject):
     assert call["model"] == "gpt-6.3-astra" and call["store"] is False
     assert "Hasil uji hipotesis" in call["input"] and "Bahasa Indonesia" in call["instructions"]
     assert ("reasoning" in call) is (not reject)
+
+
+def test_openai_model_names_and_fallback(client, dataset_id, mobi_syntax, monkeypatch):
+    fake = FakeResponses(missing=("gpt-6.2-sol",))
+    monkeypatch.setattr(
+        ai_draft,
+        "settings",
+        replace(
+            ai_draft.settings,
+            anthropic_api_key="",
+            openai_api_key="sk-proj-x",
+            ai_model="",
+            openai_model="gpt-6.2-sol",
+            openai_fallback_models=("gpt-6.2-sol", "gpt-5.6-luna"),
+        ),
+    )
+    monkeypatch.setattr(ai_draft, "_get_openai", lambda: SimpleNamespace(responses=fake))
+    assert ai_draft.openai_models() == ["gpt-6.2-sol", "gpt-5.6-luna"]
+    a = _analysis(client, dataset_id, mobi_syntax)
+    r = client.post(f"/api/analyses/{a['id']}/model-report/draft", json={"section": "abstrak"})
+    assert r.status_code == 200, r.text
+    assert r.json()["model"] == "gpt-5.6-luna"
+    assert "model cadangan gpt-5.6-luna" in r.json()["warnings"][0]
+    assert [c["model"] for c in fake.calls] == ["gpt-6.2-sol", "gpt-5.6-luna"]
+    fake.missing = ("gpt-6.2-sol", "gpt-5.6-luna")
+    r = client.post(f"/api/analyses/{a['id']}/model-report/draft", json={"section": "abstrak"})
+    assert r.status_code == 502 and "gpt-5.6-luna" in r.json()["error"]["messages"][0]
