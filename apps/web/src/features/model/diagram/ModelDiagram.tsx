@@ -11,7 +11,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
-import type { ModelSpec } from '../../../api/types'
+import type { ConstructSpec, ModelSpec } from '../../../api/types'
 import { fmt, fmtP } from '../../../components/format'
 import { t } from '../../../i18n'
 import {
@@ -44,6 +44,8 @@ export type DiagramValues = {
   r2: Record<string, number>
   paths: Record<string, { coef: number; p?: number | null }>
   loadings: Record<string, number>
+  /** Outer weight; dipakai sebagai label indikator konstruk formatif. */
+  weights?: Record<string, number>
 }
 
 type Props = {
@@ -122,7 +124,7 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
       const side = indicatorSide(spec, c.name, full)
       c.indicators.forEach((ind, i) => {
         const iid = `i:${ind}`
-        const loading = values?.loadings[ind]
+        const loading = c.mode === 'formative' ? undefined : values?.loadings[ind]
         out.push({
           id: iid,
           type: 'indicator',
@@ -142,8 +144,9 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
     const out: FloatEdge[] = []
     for (const c of spec.constructs) {
       for (const ind of c.indicators) {
-        const loading = values?.loadings[ind]
         const formative = c.mode === 'formative'
+        const loading = formative ? undefined : values?.loadings[ind]
+        const weight = formative ? values?.weights?.[ind] : undefined
         out.push({
           id: `l:${ind}`,
           type: 'float',
@@ -153,7 +156,7 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
           selectable: false,
           deletable: false,
           data: {
-            label: loading !== undefined ? fmt(loading) : undefined,
+            label: loading !== undefined ? fmt(loading) : weight !== undefined ? fmt(weight) : undefined,
             weak: loading !== undefined && loading < 0.708,
           },
         })
@@ -501,6 +504,13 @@ function Diagram({ spec, layout, onLayout, onChange, columns = [], values, heigh
               side={full[selConstruct.name]?.side}
               onSide={(sd) => setSide(selConstruct.name, sd)}
               onRename={(n) => rename(selConstruct.name, n)}
+              mode={selConstruct.mode}
+              onMode={(m) =>
+                emit({
+                  ...spec,
+                  constructs: spec.constructs.map((c) => (c.name === selConstruct.name ? { ...c, mode: m } : c)),
+                })
+              }
               onRemoveIndicator={removeIndicator}
               onDelete={() => removeConstruct(selConstruct.name)}
             />
@@ -543,6 +553,8 @@ function ConstructPanel(p: {
   side: Side | undefined
   onSide: (s: Side | undefined) => void
   onRename: (n: string) => void
+  mode: ConstructMode
+  onMode: (m: ConstructMode) => void
   onRemoveIndicator: (i: string) => void
   onDelete: () => void
 }) {
@@ -564,7 +576,7 @@ function ConstructPanel(p: {
           onBlur={commit}
           onKeyDown={(e) => e.key === 'Enter' && commit()}
         />
-        <span className="hint">{t('model.reflective')}</span>
+        <ModeSelect value={p.mode} onChange={p.onMode} />
         <button className="link" onClick={p.onDelete}>
           {t('diagram.deleteConstruct')}
         </button>
@@ -595,5 +607,22 @@ function ConstructPanel(p: {
         {!p.indicators.length && <span className="hint small">{t('diagram.noIndicators')}</span>}
       </div>
     </div>
+  )
+}
+
+type ConstructMode = ConstructSpec['mode']
+
+/** Pilihan jenis konstruk: reflektif (Mode A) atau formatif (Mode B). */
+export function ModeSelect({ value, onChange }: { value: ConstructMode; onChange: (m: ConstructMode) => void }) {
+  return (
+    <select
+      aria-label={t('model.mode')}
+      title={t('model.modeHint')}
+      value={value}
+      onChange={(e) => onChange(e.target.value as ConstructMode)}
+    >
+      <option value="reflective">{t('model.reflective')}</option>
+      <option value="formative">{t('model.formative')}</option>
+    </select>
   )
 }

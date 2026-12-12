@@ -40,7 +40,7 @@ def test_docx_report_with_bootstrap(client, dataset_id, mobi_syntax):
     assert "Evaluasi model struktural" in text
     assert "bootstrapping dengan 50 resampel" in text
     # Tabel: konstruk, loading, reliabilitas, HTMT, Fornell-Larcker, jalur, R²
-    assert len(doc.tables) == 7
+    assert len(doc.tables) == 8  # + VIF inner model
     paths = doc.tables[5]
     assert paths.rows[0].cells[-1].text == "Kesimpulan"
     # Koefisien jalur sama dengan hasil API (format koma desimal).
@@ -157,3 +157,44 @@ def test_diagram_respects_indicator_side():
     # Indikator di atas membuat gambar lebih tinggi dan lebih sempit.
     assert stacked[1] > side_by_side[1]
     assert stacked[0] < side_by_side[0]
+
+
+def test_formative_model_api_and_report(client):
+    import json
+
+    from conftest import FIXTURES
+
+    fx = json.loads((FIXTURES / "corp_rep_formative.json").read_text())
+    csv = (FIXTURES / "corp_rep_formative.csv").read_bytes()
+    r = client.post("/api/datasets", files={"file": ("corp.csv", csv, "text/csv")})
+    ds = r.json()["id"]
+    body = {
+        "dataset_id": ds,
+        "model": {"syntax": fx["syntax"]},
+        "settings": {"missing_value": -99},
+        "n_boot": 50,
+        "seed": 1,
+    }
+    r = client.post("/api/analyses/bootstrap", json=body)
+    assert r.status_code == 201, r.text
+    res = r.json()["result"]
+    assert res["formative"] == ["QUAL", "PERF", "CSOR", "ATTR"]
+    rel = {x["construct"]: x for x in res["reliability"]}
+    assert rel["QUAL"]["ave"] is None and rel["COMP"]["ave"] is not None
+    f2 = {(x["from"], x["to"]): x["f2"] for x in res["f_squared"]}
+    ref = fx["f_square"]
+    i, j = ref["rows"].index("QUAL"), ref["cols"].index("COMP")
+    assert abs(f2[("QUAL", "COMP")] - ref["values"][i][j]) < 1e-6
+    vif = {o["indicator"]: o["vif"] for o in res["outer"]}
+    assert abs(vif["qual_3"] - fx["vif_items"]["QUAL"]["qual_3"]) < 1e-6
+
+    aid = r.json()["id"]
+    doc = Document(io.BytesIO(client.get(f"/api/analyses/{aid}/report.docx").content))
+    text = "\n".join(p.text for p in doc.paragraphs)
+    assert "Model pengukuran formatif" in text
+    assert "Effect size (f²)" in text
+    # Tabel loading/reliabilitas hanya memuat konstruk reflektif.
+    rel_table = next(t for t in doc.tables if t.rows[0].cells[1].text == "Cronbach's alpha")
+    assert {row.cells[0].text for row in rel_table.rows[1:]} == {"COMP", "LIKE", "CUSA", "CUSL"}
+    assert client.get(f"/api/analyses/{aid}/report.pdf").status_code == 200
+    assert client.get(f"/api/analyses/{aid}/export.xlsx").status_code == 200

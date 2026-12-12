@@ -39,14 +39,30 @@ export type PLSResult = {
   converged: boolean
   warnings: string[]
   constructs: string[]
-  outer: { construct: string; indicator: string; loading: number; weight: number }[]
-  reliability: { construct: string; alpha: number; rho_c: number; rho_a: number; ave: number }[]
+  outer: {
+    construct: string
+    indicator: string
+    mode?: 'reflective' | 'formative'
+    loading: number
+    weight: number
+    vif?: number | null
+  }[]
+  reliability: {
+    construct: string
+    alpha: number | null
+    rho_c: number | null
+    rho_a: number | null
+    ave: number | null
+  }[]
   htmt: Matrix
   fornell_larcker: Matrix
   cross_loadings: Matrix
   construct_correlations: Matrix
   paths: { from: string; to: string; coefficient: number }[]
   r_squared: { construct: string; r2: number; r2_adj: number }[]
+  formative?: string[]
+  f_squared?: { from: string; to: string; f2: number | null }[]
+  inner_vif?: { from: string; to: string; vif: number | null }[]
 }
 
 export type BootRow = {
@@ -67,6 +83,7 @@ export type BootstrapResult = {
   warnings: string[]
   paths: (BootRow & { from: string; to: string })[]
   loadings: (BootRow & { construct: string; indicator: string })[]
+  weights?: (BootRow & { construct: string; indicator: string })[]
 }
 
 export type Analysis = {

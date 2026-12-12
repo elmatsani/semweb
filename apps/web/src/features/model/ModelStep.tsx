@@ -3,7 +3,7 @@ import { api, ApiError } from '../../api/client'
 import type { ConstructSpec, ModelSpec } from '../../api/types'
 import { Messages } from '../../components/Messages'
 import { t } from '../../i18n'
-import { ModelDiagram } from './diagram/ModelDiagram'
+import { ModeSelect, ModelDiagram } from './diagram/ModelDiagram'
 import type { Layout } from './diagram/layout'
 import { specToSyntax } from './syntax'
 
@@ -144,7 +144,7 @@ export function ModelStep({ columns, datasetId, spec, onChange, onValidity, layo
                   value={c.name}
                   onChange={(e) => update(idx, { name: e.target.value.replace(/\s/g, '_') })}
                 />
-                <span className="hint">{t('model.reflective')}</span>
+                <ModeSelect value={c.mode} onChange={(m) => update(idx, { mode: m })} />
                 <button className="link" onClick={() => removeConstruct(idx)}>
                   {t('common.delete')}
                 </button>
