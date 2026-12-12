@@ -65,7 +65,6 @@ def test_invalid_name():
         ("A =~ a1\nB =~ a1\nB ~ A", "dua konstruk"),
         ("A =~ a1\nB =~ b1\nB ~ X", "tidak ada"),
         ("A =~ a1\nB =~ b1", "belum punya jalur"),
-        ("A <~ a1 + a2\nB =~ b1\nB ~ A", "formatif"),
     ],
 )
 def test_validation_messages(text, fragment):
@@ -80,3 +79,9 @@ def test_missing_columns():
     spec = ModelSpec((Construct("A", ("a1",)), Construct("B", ("b1",))), (Path("A", "B"),))
     msgs = spec.problems(columns=["a1"])
     assert any("b1" in m for m in msgs)
+
+
+def test_formative_is_supported():
+    spec = parse_syntax("A <~ a1 + a2\nB =~ b1\nB ~ A")
+    assert spec.problems() == []
+    assert spec.constructs[0].mode == "formative"

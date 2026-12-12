@@ -18,8 +18,8 @@ from .errors import ModelError, SyntaxModelError
 
 Mode = Literal["reflective", "formative"]
 
-SUPPORTED_MODES: tuple[str, ...] = ("reflective",)
-"""Mode yang sudah didukung mesin pada Fase 1."""
+SUPPORTED_MODES: tuple[str, ...] = ("reflective", "formative")
+"""Mode yang didukung mesin: reflektif (Mode A) dan formatif (Mode B)."""
 
 _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
 
