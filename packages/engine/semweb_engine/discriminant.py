@@ -17,11 +17,21 @@ def htmt(result: PLSResult) -> pd.DataFrame:
     Memakai nilai absolut korelasi, sama dengan seminr. Matriks simetris dengan
     diagonal kosong (NaN). Konstruk satu indikator memakai rata-rata monotrait = 1.
     """
-    x = result.core.x
-    corr = np.abs(np.corrcoef(x, rowvar=False))
+    blocks, formative = htmt_layout(result)
+    out = htmt_values(result.core.x, blocks, formative)
     names = result.constructs
-    blocks = [[result.indicators.index(i) for i in c.indicators] for c in result.blocks]
+    return pd.DataFrame(out, index=names, columns=names)
 
+
+def htmt_layout(result: PLSResult) -> tuple[list[list[int]], list[bool]]:
+    """Kolom ``core.x`` tiap blok dan penanda blok formatif, untuk :func:`htmt_values`."""
+    blocks = [[result.indicators.index(i) for i in c.indicators] for c in result.blocks]
+    return blocks, [c.mode == "formative" for c in result.blocks]
+
+
+def htmt_values(x: np.ndarray, blocks: list[list[int]], formative: list[bool]) -> np.ndarray:
+    """Matriks HTMT dari data terstandardisasi ``x`` (dipakai juga per resampel bootstrap)."""
+    corr = np.abs(np.corrcoef(x, rowvar=False))
     mono = []
     for b in blocks:
         if len(b) < 2:
@@ -31,8 +41,7 @@ def htmt(result: PLSResult) -> pd.DataFrame:
         iu = np.triu_indices(len(b), k=1)
         mono.append(float(sub[iu].mean()))
 
-    k = len(names)
-    formative = [c.mode == "formative" for c in result.blocks]
+    k = len(blocks)
     out = np.full((k, k), np.nan)
     for i in range(k):
         for j in range(i + 1, k):
@@ -41,7 +50,7 @@ def htmt(result: PLSResult) -> pd.DataFrame:
                 continue
             hetero = float(corr[np.ix_(blocks[i], blocks[j])].mean())
             out[i, j] = out[j, i] = hetero / np.sqrt(mono[i] * mono[j])
-    return pd.DataFrame(out, index=names, columns=names)
+    return out
 
 
 def fornell_larcker(result: PLSResult) -> pd.DataFrame:

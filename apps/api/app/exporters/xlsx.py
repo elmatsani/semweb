@@ -287,6 +287,34 @@ def build_workbook(record: dict[str, Any]) -> bytes:
                 ],
             )
 
+        if boot.get("r_squared"):
+            ws = wb.create_sheet("Bootstrap R2")
+            _table(
+                ws,
+                "Bootstrapping: R²",
+                ["Konstruk", *cols],
+                [[r["construct"], *[r[k] for k in keys]] for r in boot["r_squared"]],
+            )
+        if boot.get("htmt"):
+            ws = wb.create_sheet("Bootstrap HTMT")
+            _table(
+                ws,
+                "Bootstrapping: HTMT",
+                ["Konstruk 1", "Konstruk 2", "HTMT (O)", "Rata-rata (M)", "SD", ci_lo, ci_hi],
+                [
+                    [
+                        r["a"],
+                        r["b"],
+                        *[r[k] for k in ("original", "mean", "sd")],
+                        r["ci_lower"],
+                        r["ci_upper"],
+                    ]
+                    for r in boot["htmt"]
+                ],
+                "Validitas diskriminan terpenuhi bila batas atas CI HTMT di bawah 1 "
+                "(Henseler et al., 2015); kriteria lebih ketat: di bawah 0,90.",
+            )
+
     if boot and boot.get("mediation"):
         ws = wb.create_sheet("Mediasi")
         _table(

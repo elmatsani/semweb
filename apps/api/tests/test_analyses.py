@@ -94,7 +94,11 @@ def test_bootstrap_and_xlsx(client, dataset_id, mobi_syntax):
     assert scores.max_row == 4 + res["n"]
     assert [c.value for c in scores[4]] == ["Observasi", *res["constructs"]]
     assert len(res["scores"]["values"]) == res["n"]
-    assert "Model fit" in wb.sheetnames
+    assert {"Model fit", "Bootstrap HTMT", "Bootstrap R2"} <= set(wb.sheetnames)
+    assert len(boot["htmt"]) == 21 and set(boot["htmt"][0]) >= {"a", "b", "ci_upper"}
+    assert [r["construct"] for r in boot["r_squared"]] == [
+        r["construct"] for r in body["result"]["r_squared"]
+    ]
     fit = {m["measure"]: m for m in res["model_fit"]["measures"]}
     assert set(fit) == {"srmr", "d_uls", "d_g", "chi2", "nfi"}
     assert abs(fit["srmr"]["saturated"] - 0.0751322135298643) < 1e-5  # cSEM
