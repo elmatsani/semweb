@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import type { ConstructSpec, ModelSpec } from '../../api/types'
 import { Messages } from '../../components/Messages'
+import { StepHeading } from '../../components/StepHeading'
 import { t } from '../../i18n'
 import { ModeSelect, ModelDiagram } from './diagram/ModelDiagram'
 import type { Layout } from './diagram/layout'
@@ -108,8 +109,8 @@ export function ModelStep({ columns, datasetId, spec, onChange: setSpec, onValid
   }
 
   return (
-    <section className="card">
-      <h2>2. {t('model.title')}</h2>
+    <section className="card step" id="step-model">
+      <StepHeading n={2} title={t('model.title')} hint={t('model.stepHint')} />
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={mode === 'diagram'} onClick={() => switchTo('diagram')}>
           {t('model.tab.diagram')}

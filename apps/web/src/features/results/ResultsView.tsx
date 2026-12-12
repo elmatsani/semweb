@@ -9,6 +9,7 @@ import { MGATab } from './MGATab'
 import { ModerationTab } from './ModerationTab'
 import { PredictTab } from './PredictTab'
 import { Messages } from '../../components/Messages'
+import { StepHeading } from '../../components/StepHeading'
 import { t } from '../../i18n'
 import { ModelDiagram, type DiagramValues } from '../model/diagram/ModelDiagram'
 import { pathKey, type Layout } from '../model/diagram/layout'
@@ -113,9 +114,8 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
   }, [r, b])
 
   return (
-    <section className="card">
-      <div className="row spread">
-        <h2>4. {t('res.title')}</h2>
+    <section className="card step" id="step-results">
+      <StepHeading n={4} title={t('res.title')} done>
         <div className="row">
           <button className="primary" disabled={busy !== null} onClick={() => void download('docx')}>
             {busy === 'docx' ? t('res.reportBusy') : t('res.reportDocx')}
@@ -127,7 +127,7 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
             {t('res.export')}
           </a>
         </div>
-      </div>
+      </StepHeading>
       <p className="hint">
         {t('res.summary', { n: r.n, iter: r.iterations })}{' '}
         {r.converged ? t('res.converged') : t('res.notConverged')}

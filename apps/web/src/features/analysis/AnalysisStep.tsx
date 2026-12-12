@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import type { Analysis, AnalysisSettings, Job, ModelSpec } from '../../api/types'
 import { Messages } from '../../components/Messages'
+import { StepHeading } from '../../components/StepHeading'
 import { t } from '../../i18n'
 
 type Props = {
@@ -71,8 +72,8 @@ export function AnalysisStep({ datasetId, spec, ready, onResult, settings, onSet
   const pct = job && job.total ? Math.round((100 * job.done) / job.total) : 0
 
   return (
-    <section className="card">
-      <h2>3. {t('run.title')}</h2>
+    <section className="card step" id="step-run">
+      <StepHeading n={3} title={t('run.title')} hint={t('run.stepHint')} />
       <div className="form-grid">
         <label>
           {t('run.weighting')}

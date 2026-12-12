@@ -1,6 +1,6 @@
 {
   "app.title": "SEMWEB",
-  "app.tagline": "Web-based PLS-SEM analysis for researchers",
+  "app.tagline": "Web-based SEM-PLS analysis",
   "status.error": "Cannot reach the server yet. Make sure the API is running.",
   "status.engine": "PLS engine version {version}",
   "status.build": "interface built {date} UTC",
@@ -277,5 +277,17 @@
   "res.pred.q2.none": "not relevant",
   "res.pred.q2.small": "small",
   "res.pred.q2.medium": "medium",
-  "res.pred.q2.large": "large"
+  "res.pred.q2.large": "large",
+  "model.stepHint": "Define constructs, indicators and paths with the diagram, a form or text syntax.",
+  "run.stepHint": "Configure the PLS estimation and run it. Bootstrapping tests path significance.",
+  "nav.workflow": "Workflow",
+  "nav.step.data": "Data",
+  "nav.step.model": "Model",
+  "nav.step.run": "Analysis",
+  "nav.step.results": "Results",
+  "login.hero.title": "Clean, fast and reproducible SEM-PLS analysis",
+  "login.hero.text": "From data upload to a ready-to-use report, all in your browser.",
+  "login.feature.model": "Visual model editor with lavaan-style syntax",
+  "login.feature.methods": "Bootstrapping, mediation, moderation, MGA, PLSc, IPMA",
+  "login.feature.report": "DOCX/PDF reports and Excel export"
 }

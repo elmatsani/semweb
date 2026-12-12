@@ -1,6 +1,6 @@
 {
   "app.title": "SEMWEB",
-  "app.tagline": "Analisis SEM-PLS berbasis web untuk peneliti",
+  "app.tagline": "Analisis SEM-PLS berbasis web",
   "status.error": "Server belum bisa dihubungi. Pastikan API berjalan.",
   "status.engine": "mesin PLS versi {version}",
   "status.build": "tampilan dibuat {date} UTC",
@@ -277,5 +277,17 @@
   "res.pred.q2.none": "tidak relevan",
   "res.pred.q2.small": "kecil",
   "res.pred.q2.medium": "sedang",
-  "res.pred.q2.large": "besar"
+  "res.pred.q2.large": "besar",
+  "model.stepHint": "Susun konstruk, indikator, dan jalur lewat diagram, formulir, atau sintaks teks.",
+  "run.stepHint": "Atur estimasi PLS lalu jalankan. Bootstrapping menguji signifikansi jalur.",
+  "nav.workflow": "Alur kerja",
+  "nav.step.data": "Data",
+  "nav.step.model": "Model",
+  "nav.step.run": "Analisis",
+  "nav.step.results": "Hasil",
+  "login.hero.title": "Analisis SEM-PLS yang rapi, cepat, dan dapat dipertanggungjawabkan",
+  "login.hero.text": "Dari unggah data hingga laporan siap pakai, semuanya di peramban Anda.",
+  "login.feature.model": "Editor model visual dengan sintaks lavaan",
+  "login.feature.methods": "Bootstrapping, mediasi, moderasi, MGA, PLSc, IPMA",
+  "login.feature.report": "Laporan DOCX/PDF dan ekspor Excel"
 }
