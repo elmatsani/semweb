@@ -9,6 +9,7 @@ import { emptySpec } from './features/model/syntax'
 import { LoginView } from './features/auth/LoginView'
 import { ProjectBar, type SaveStatus } from './features/project/ProjectBar'
 import { Messages } from './components/Messages'
+import { Logo } from './components/brand/Logo'
 import { ResultsView } from './features/results/ResultsView'
 import { language, LANGUAGES, setLanguage, t, type Language } from './i18n'
 
@@ -168,79 +169,111 @@ export default function App() {
   const columns =
     dataset?.profile.filter((c) => c.type === 'numerik' && c.valid_name).map((c) => c.name) ?? []
 
+  const steps = [
+    { id: 'step-data', label: t('nav.step.data'), done: Boolean(dataset) },
+    { id: 'step-model', label: t('nav.step.model'), done: valid },
+    { id: 'step-run', label: t('nav.step.run'), done: Boolean(analysis) },
+    { id: 'step-results', label: t('nav.step.results'), done: Boolean(analysis), disabled: !analysis },
+  ]
+
   return (
-    <main className="app">
-      <header>
-        <h1>{t('app.title')}</h1>
-        <p className="tagline">{t('app.tagline')}</p>
-        <div className="header-tools">
-          <label className="lang-switch">
-            <span className="sr-only">{t('lang.label')}</span>
-            <select
-              value={lang}
-              onChange={(e) => {
-                const next = e.target.value as Language
-                setLanguage(next)
-                setLang(next)
-              }}
-            >
-              {LANGUAGES.map((l) => (
-                <option key={l} value={l}>
-                  {l === 'id' ? 'Bahasa Indonesia' : 'English'}
-                </option>
-              ))}
-            </select>
-          </label>
-          {auth?.required && (
-            <button className="link" onClick={() => void logout()}>
-              {t('auth.logout')}
-            </button>
-          )}
+    <div className="shell">
+      <header className="topbar">
+        <div className="topbar-inner">
+          <a className="brand" href="/" aria-label="SEMWEB">
+            <Logo height={40} />
+          </a>
+          <nav className="stepper" aria-label={t('nav.workflow')}>
+            {steps.map((s, i) => (
+              <a
+                key={s.id}
+                href={`#${s.id}`}
+                className={`stepper-item${s.done ? ' done' : ''}${s.disabled ? ' disabled' : ''}`}
+                aria-disabled={s.disabled}
+                onClick={(e) => {
+                  e.preventDefault()
+                  if (!s.disabled) document.getElementById(s.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }}
+              >
+                <span className="stepper-dot">{s.done ? '✓' : i + 1}</span>
+                <span className="stepper-label">{s.label}</span>
+              </a>
+            ))}
+          </nav>
+          <div className="topbar-tools">
+            <label className="lang-switch">
+              <span className="sr-only">{t('lang.label')}</span>
+              <select
+                value={lang}
+                onChange={(e) => {
+                  const next = e.target.value as Language
+                  setLanguage(next)
+                  setLang(next)
+                }}
+              >
+                {LANGUAGES.map((l) => (
+                  <option key={l} value={l}>
+                    {l === 'id' ? 'ID · Bahasa Indonesia' : 'EN · English'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {auth?.required && (
+              <button className="ghost" onClick={() => void logout()}>
+                {t('auth.logout')}
+              </button>
+            )}
+          </div>
         </div>
-        {offline && <p className="msg msg-error">{t('status.error')}</p>}
       </header>
-      <ProjectBar
-        project={project}
-        status={saveStatus}
-        onCreate={createProject}
-        onRename={renameProject}
-        onOpen={openProject}
-        onNew={newProject}
-        onDeleted={(id) => {
-          if (project?.id === id) newProject()
-        }}
-      />
-      <Messages kind="warning" items={projectWarnings} />
-      <DataStep dataset={dataset} onChange={changeDataset} />
-      <ModelStep
-        columns={columns}
-        datasetId={dataset?.id ?? null}
-        spec={spec}
-        onChange={(s) => {
-          setSpec(s)
-          setValid(false)
-        }}
-        onValidity={onValidity}
-        layout={layout}
-        onLayout={setLayout}
-      />
-      <AnalysisStep
-        datasetId={dataset?.id ?? null}
-        spec={spec}
-        ready={Boolean(dataset) && valid}
-        onResult={setAnalysis}
-        settings={settings}
-        onSettings={setSettings}
-        nBoot={boot.nBoot}
-        seed={boot.seed}
-        onBoot={(nBoot, seed) => setBoot({ nBoot, seed })}
-      />
-      {analysis && <ResultsView analysis={analysis} layout={layout} onLayout={setLayout} onAnalysis={setAnalysis} />}
-      <footer>
-        {t('footer.note')}
-        {health && ` · ${t('status.engine', { version: health.engine_version })}`}
-        {` · ${t('status.build', { date: __BUILD_DATE__ })}`}
+      <main className="app">
+        {offline && <p className="msg msg-error">{t('status.error')}</p>}
+        <ProjectBar
+          project={project}
+          status={saveStatus}
+          onCreate={createProject}
+          onRename={renameProject}
+          onOpen={openProject}
+          onNew={newProject}
+          onDeleted={(id) => {
+            if (project?.id === id) newProject()
+          }}
+        />
+        <Messages kind="warning" items={projectWarnings} />
+        <DataStep dataset={dataset} onChange={changeDataset} />
+        <ModelStep
+          columns={columns}
+          datasetId={dataset?.id ?? null}
+          spec={spec}
+          onChange={(s) => {
+            setSpec(s)
+            setValid(false)
+          }}
+          onValidity={onValidity}
+          layout={layout}
+          onLayout={setLayout}
+        />
+        <AnalysisStep
+          datasetId={dataset?.id ?? null}
+          spec={spec}
+          ready={Boolean(dataset) && valid}
+          onResult={setAnalysis}
+          settings={settings}
+          onSettings={setSettings}
+          nBoot={boot.nBoot}
+          seed={boot.seed}
+          onBoot={(nBoot, seed) => setBoot({ nBoot, seed })}
+        />
+        {analysis && <ResultsView analysis={analysis} layout={layout} onLayout={setLayout} onAnalysis={setAnalysis} />}
+      </main>
+      <footer className="site-footer">
+        <span>© SEMWEB · {t('app.tagline')}</span>
+        <span>
+          {t('footer.note')}
+          {health && ` · ${t('status.engine', { version: health.engine_version })}`}
+          {` · ${t('status.build', { date: __BUILD_DATE__ })}`}
+        </span>
       </footer>
-    </main>
+    </div>
   )
 }

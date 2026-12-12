@@ -3,6 +3,7 @@ import { api, ApiError } from '../../api/client'
 import type { Dataset, Matrix } from '../../api/types'
 import { MatrixTable } from '../../components/MatrixTable'
 import { Messages } from '../../components/Messages'
+import { StepHeading } from '../../components/StepHeading'
 import { t } from '../../i18n'
 
 type Props = { dataset: Dataset | null; onChange: (d: Dataset | null) => void }
@@ -42,9 +43,8 @@ export function DataStep({ dataset, onChange }: Props) {
   }
 
   return (
-    <section className="card">
-      <h2>1. {t('data.title')}</h2>
-      <p className="hint">{t('data.hint')}</p>
+    <section className="card step" id="step-data">
+      <StepHeading n={1} title={t('data.title')} hint={t('data.hint')} done={Boolean(dataset)} />
       <label className="file">
         <input
           type="file"

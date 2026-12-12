@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api, ApiError, type AuthStatus } from '../../api/client'
 import { Messages } from '../../components/Messages'
 import { t } from '../../i18n'
+import { AuthLayout } from './AuthLayout'
 
 export function LoginView({ onLogin }: { onLogin: (s: AuthStatus) => void }) {
   const [password, setPassword] = useState('')
@@ -22,13 +23,11 @@ export function LoginView({ onLogin }: { onLogin: (s: AuthStatus) => void }) {
   }
 
   return (
-    <main className="app login">
-      <h1>{t('app.title')}</h1>
-      <p className="tagline">{t('app.tagline')}</p>
-      <form className="card" onSubmit={(e) => void submit(e)}>
+    <AuthLayout>
+      <form className="auth-form" onSubmit={(e) => void submit(e)}>
         <h2>{t('auth.title')}</h2>
-        <label className="form-grid">
-          {t('auth.password')}
+        <label className="field">
+          <span>{t('auth.password')}</span>
           <input
             type="password"
             autoComplete="current-password"
@@ -37,11 +36,11 @@ export function LoginView({ onLogin }: { onLogin: (s: AuthStatus) => void }) {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
-        <button className="primary" type="submit" disabled={busy || !password}>
+        <Messages kind="error" items={errors} />
+        <button className="primary block" type="submit" disabled={busy || !password}>
           {busy ? t('auth.submitting') : t('auth.submit')}
         </button>
-        <Messages kind="error" items={errors} />
       </form>
-    </main>
+    </AuthLayout>
   )
 }
