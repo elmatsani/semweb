@@ -43,4 +43,4 @@ def model_report_template() -> dict[str, Any]:
     from .. import ai_draft
     from ..report.model_report import template
 
-    return {**template(), "ai_enabled": ai_draft.enabled()}
+    return {**template(), "ai_enabled": ai_draft.enabled(), "ai_provider": ai_draft.provider()}

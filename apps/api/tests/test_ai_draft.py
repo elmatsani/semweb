@@ -92,3 +92,74 @@ def test_refusal_and_unknown_section(client, dataset_id, mobi_syntax, fake):
     fake.stop_reason = "refusal"
     r = client.post(f"/api/analyses/{a['id']}/model-report/draft", json={"section": "abstrak"})
     assert r.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("ant", "oai", "choice", "expected"),
+    [
+        ("", "", "auto", None),
+        ("sk-ant-abc", "", "auto", "anthropic"),
+        ("", "sk-proj-abc", "auto", "openai"),
+        ("sk-proj-abc", "", "auto", "openai"),  # kunci OpenAI salah tempat tetap dikenali
+        ("sk-ant-abc", "sk-proj-abc", "auto", "anthropic"),
+        ("sk-ant-abc", "sk-proj-abc", "openai", "openai"),
+        ("", "sk-proj-abc", "anthropic", None),
+    ],
+)
+def test_provider_selection(monkeypatch, ant, oai, choice, expected):
+    monkeypatch.setattr(
+        ai_draft,
+        "settings",
+        replace(
+            ai_draft.settings,
+            anthropic_api_key=ant,
+            openai_api_key=oai,
+            ai_provider=choice,
+            ai_model="",
+        ),
+    )
+    assert ai_draft.provider() == expected
+    if expected:
+        assert ai_draft.model_name() == ai_draft.DEFAULT_MODELS[expected]
+
+
+class FakeResponses:
+    def __init__(self, reject_reasoning: bool = False):
+        self.calls, self.reject_reasoning = [], reject_reasoning
+
+    def create(self, **kwargs):
+        import httpx
+        import openai
+
+        self.calls.append(kwargs)
+        if self.reject_reasoning and "reasoning" in kwargs:
+            req = httpx.Request("POST", "https://api.openai.com/v1/responses")
+            raise openai.BadRequestError(
+                "Unsupported parameter: 'reasoning.effort'",
+                response=httpx.Response(400, request=req),
+                body=None,
+            )
+        return SimpleNamespace(
+            output_text="Draf OpenAI.", model=kwargs["model"], status="completed"
+        )
+
+
+@pytest.mark.parametrize("reject", [False, True])
+def test_openai_provider(client, dataset_id, mobi_syntax, monkeypatch, reject):
+    fake = FakeResponses(reject_reasoning=reject)
+    monkeypatch.setattr(
+        ai_draft,
+        "settings",
+        replace(ai_draft.settings, anthropic_api_key="", openai_api_key="sk-proj-x", ai_model=""),
+    )
+    monkeypatch.setattr(ai_draft, "_get_openai", lambda: SimpleNamespace(responses=fake))
+    a = _analysis(client, dataset_id, mobi_syntax)
+    tpl = client.get("/api/models/report-template").json()
+    assert tpl["ai_enabled"] is True and tpl["ai_provider"] == "openai"
+    r = client.post(f"/api/analyses/{a['id']}/model-report/draft", json={"section": "abstrak"})
+    assert r.status_code == 200, r.text
+    assert r.json()["text"] == "Draf OpenAI."
+    call = fake.calls[-1]
+    assert call["model"] == "gpt-6.3-astra" and call["store"] is False
+    assert "Hasil uji hipotesis" in call["input"] and "Bahasa Indonesia" in call["instructions"]
+    assert ("reasoning" in call) is (not reject)

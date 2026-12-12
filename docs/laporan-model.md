@@ -50,18 +50,25 @@ ditempel ke narasi.
 
 ## Draf narasi oleh AI (opsional)
 
-Bila admin mengisi `SEMWEB_ANTHROPIC_API_KEY` (kunci Claude API), setiap bagian narasi di tab
-Laporan Model mendapat tombol **Draf AI** / **Perbaiki dengan AI** dan kotak arahan opsional.
-Yang dikirim ke layanan AI hanya ringkasan hasil analisis (tingkat konstruk), identitas,
-nama konstruk, hipotesis, dan bagian lain yang sudah ditulis; data responden tidak dikirim.
-AI diminta tidak mengarang angka atau rujukan dan menandai fakta yang belum ada dengan
+Bila admin mengisi kunci API AI, setiap bagian narasi di tab Laporan Model mendapat tombol
+**Draf AI** / **Perbaiki dengan AI** dan kotak arahan opsional. Tombol muncul setelah judul
+bagian diklik. Yang dikirim ke layanan AI hanya ringkasan hasil analisis (tingkat konstruk),
+identitas, nama konstruk, hipotesis, dan bagian lain yang sudah ditulis; data responden tidak
+dikirim. AI diminta tidak mengarang angka atau rujukan dan menandai fakta yang belum ada dengan
 `[Lengkapi: ...]`. Tombol **Kembalikan teks sebelumnya** membatalkan draf terakhir.
 
-Pengaturan (di `.env` untuk Docker Compose):
+Pengaturan di `.env` (satu folder dengan `docker-compose.yml`), isi salah satu kunci:
 
-- `SEMWEB_ANTHROPIC_API_KEY`: kunci API dari console.anthropic.com. Kosong = fitur tidak tampil.
-- `SEMWEB_AI_MODEL`: bawaan `claude-opus-5-5`.
-- `SEMWEB_AI_EFFORT`: `low`, `medium` (bawaan), `high`, `xhigh`, atau `max`.
+- `SEMWEB_OPENAI_API_KEY`: kunci dari platform.openai.com (awalan `sk-`).
+- `SEMWEB_ANTHROPIC_API_KEY`: kunci dari console.anthropic.com (awalan `sk-ant-`).
+- `SEMWEB_AI_PROVIDER`: `auto` (bawaan, dipilih dari kunci yang diisi), `openai`, atau
+  `anthropic`.
+- `SEMWEB_AI_MODEL`: kosong = bawaan (`gpt-6.3-astra` untuk OpenAI, `claude-opus-5-5` untuk
+  Anthropic).
+- `SEMWEB_AI_EFFORT`: tingkat penalaran, `medium` (bawaan), `low`, atau `high`.
+
+Setelah mengubah `.env`, jalankan `docker compose up -d` agar kontainer memakai nilai baru.
+Periksa dengan `docker compose exec api python -c "from app import ai_draft; print(ai_draft.provider(), ai_draft.model_name())"`.
 
 Biaya dibebankan ke akun pemilik kunci API. Perhatikan kebijakan lembaga tentang pengiriman
 teks penelitian ke layanan luar sebelum mengaktifkannya.
