@@ -708,6 +708,114 @@ def _mediation(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
     return blocks
 
 
+PRED_LEVELS = {
+    "high": "tinggi: semua indikator diprediksi lebih akurat oleh PLS daripada benchmark LM",
+    "medium": "sedang: sebagian besar indikator diprediksi lebih akurat oleh PLS daripada LM",
+    "low": "rendah: hanya sebagian kecil indikator diprediksi lebih akurat oleh PLS daripada LM",
+    "none": "tidak memadai: Q²predict tidak positif atau PLS tidak lebih akurat daripada LM",
+}
+
+
+def _q2_label(q2: float | None) -> str:
+    if q2 is None or q2 <= 0:
+        return "tidak relevan"
+    if q2 >= 0.50:
+        return "besar"
+    if q2 >= 0.25:
+        return "sedang"
+    return "kecil"
+
+
+def _prediction(pred: dict[str, Any] | None) -> list[Block]:
+    """Q² blindfolding dan PLSpredict (Hair et al., 2017; Shmueli et al., 2019)."""
+    if not pred:
+        return []
+    blocks: list[Block] = [Heading("Relevansi dan kekuatan prediksi (Q² dan PLSpredict)", 2)]
+    blocks.append(
+        Para(
+            "Q² Stone-Geisser dihitung dengan blindfolding (jarak penghilangan D = "
+            f"{pred['omission_distance']}): sebagian data indikator konstruk endogen "
+            "disembunyikan bergiliran lalu ditebak kembali dari model. Q² > 0 menandakan model "
+            "punya relevansi prediktif."
+        )
+    )
+    blocks.append(
+        Table(
+            ["Konstruk endogen", "SSO", "SSE", "Q²", "Relevansi prediktif"],
+            [
+                [
+                    q["construct"],
+                    num(q["sso"], 1),
+                    num(q["sse"], 1),
+                    num(q["q2"]),
+                    _q2_label(q["q2"]),
+                ]
+                for q in pred["q2"]
+            ],
+            caption="Tabel 11. Q² blindfolding",
+            note="Q² = 1 - SSE/SSO. Patokan (Hair et al., 2019): > 0 relevan; 0,25 sedang; "
+            "0,50 besar.",
+        )
+    )
+    flagged = {
+        (i, 3)
+        for i, it in enumerate(pred["items"])
+        if it["pls_rmse"] is not None
+        and it["lm_rmse"] is not None
+        and it["pls_rmse"] >= it["lm_rmse"]
+    }
+    flagged |= {
+        (i, 2)
+        for i, it in enumerate(pred["items"])
+        if it["q2_predict"] is None or it["q2_predict"] <= 0
+    }
+    blocks.append(
+        Para(
+            f"PLSpredict menguji prediksi di luar sampel: data dibagi menjadi {pred['k']} "
+            f"lipatan (diulang {pred['reps']} kali); model diestimasi tanpa satu lipatan lalu "
+            "dipakai menebak indikator konstruk endogen pada lipatan tersebut. Hasilnya "
+            "dibandingkan dengan regresi linear sederhana (LM) sebagai pembanding."
+        )
+    )
+    blocks.append(
+        Table(
+            ["Konstruk", "Indikator", "Q²predict", "RMSE PLS", "RMSE LM", "MAE PLS", "MAE LM"],
+            [
+                [
+                    it["construct"],
+                    it["indicator"],
+                    num(it["q2_predict"]),
+                    num(it["pls_rmse"]),
+                    num(it["lm_rmse"]),
+                    num(it["pls_mae"]),
+                    num(it["lm_mae"]),
+                ]
+                for it in pred["items"]
+            ],
+            caption="Tabel 12. PLSpredict",
+            note="Sel bertanda * : Q²predict ≤ 0 atau RMSE PLS tidak lebih kecil dari RMSE LM.",
+            flagged=flagged,
+        )
+    )
+    sm = pred["summary"]
+    relevant = [q["construct"] for q in pred["q2"] if q["q2"] is not None and q["q2"] > 0]
+    lines = []
+    if len(relevant) == len(pred["q2"]):
+        lines.append(
+            "Semua konstruk endogen memiliki Q² > 0, sehingga model relevan secara prediktif."
+        )
+    elif relevant:
+        lines.append(f"Q² > 0 hanya pada {_join(relevant)}.")
+    else:
+        lines.append("Tidak ada konstruk endogen dengan Q² > 0.")
+    lines.append(
+        f"PLS lebih akurat daripada LM pada {sm['better_than_lm']} dari {sm['items']} indikator; "
+        f"kekuatan prediksi model {PRED_LEVELS[sm['level']]} (Shmueli et al., 2019)."
+    )
+    blocks.append(Bullets(lines))
+    return blocks
+
+
 def _formative(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
     formative = res.get("formative") or []
     if not formative:
@@ -855,6 +963,9 @@ def _closing() -> list[Block]:
                 "Henseler, J., Ringle, C. M., & Sarstedt, M. (2015). A new criterion for assessing "
                 "discriminant validity in variance-based structural equation modeling. Journal of "
                 "the Academy of Marketing Science, 43(1), 115–135.",
+                "Shmueli, G., Sarstedt, M., Hair, J. F., Cheah, J.-H., Ting, H., Vaithilingam, S., "
+                "& Ringle, C. M. (2019). Predictive model assessment in PLS-SEM: Guidelines for "
+                "using PLSpredict. European Journal of Marketing, 53(11), 2322–2347.",
                 "Zhao, X., Lynch, J. G., & Chen, Q. (2010). Reconsidering Baron and Kenny: Myths "
                 "and truths about mediation analysis. Journal of Consumer Research, 37(2), "
                 "197–206.",
@@ -902,6 +1013,7 @@ def build_report(
     blocks += _inner(res, boot)
     blocks += _f2_and_vif(res)
     blocks += _mediation(res, boot)
+    blocks += _prediction(record.get("predict"))
     blocks += _closing()
     _number(blocks)
     return Report(

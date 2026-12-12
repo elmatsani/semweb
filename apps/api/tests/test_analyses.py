@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 
 import pytest
+from docx import Document
 from openpyxl import load_workbook
 
 
@@ -103,3 +104,33 @@ def test_bootstrap_limit(client, dataset_id, mobi_syntax):
 
 def test_unknown_analysis(client):
     assert client.get("/api/analyses/" + "0" * 32).status_code == 404
+
+
+def test_predict_q2_and_plspredict(client, dataset_id, mobi_syntax):
+    r = client.post(
+        "/api/analyses/pls", json={"dataset_id": dataset_id, "model": {"syntax": mobi_syntax}}
+    )
+    aid = r.json()["id"]
+    p = client.post(f"/api/analyses/{aid}/predict", json={"k": 5, "reps": 2})
+    assert p.status_code == 200, p.text
+    pred = p.json()["predict"]
+    assert pred["k"] == 5 and pred["technique"] == "DA"
+    assert {q["construct"] for q in pred["q2"]} == {
+        "Expectation",
+        "Quality",
+        "Value",
+        "Satisfaction",
+        "Complaints",
+        "Loyalty",
+    }
+    assert all(q["q2"] > 0 for q in pred["q2"])
+    assert {"indicator", "construct", "q2_predict", "pls_rmse", "lm_rmse"} <= set(pred["items"][0])
+    assert pred["summary"]["level"] in {"high", "medium", "low", "none"}
+    # tersimpan bersama hasil analisis
+    assert client.get(f"/api/analyses/{aid}").json()["predict"] == pred
+    x = client.get(f"/api/analyses/{aid}/export.xlsx")
+    assert "Prediksi" in load_workbook(io.BytesIO(x.content)).sheetnames
+    d = client.get(f"/api/analyses/{aid}/report.docx")
+    doc = Document(io.BytesIO(d.content))
+    assert "PLSpredict" in "\n".join(par.text for par in doc.paragraphs)
+    assert client.post(f"/api/analyses/{aid}/predict", json={"k": 1}).status_code == 422

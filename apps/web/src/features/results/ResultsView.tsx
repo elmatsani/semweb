@@ -4,13 +4,14 @@ import type { Analysis } from '../../api/types'
 import { fmt, fmtP } from '../../components/format'
 import { MatrixTable } from '../../components/MatrixTable'
 import { MediationTab } from './MediationTab'
+import { PredictTab } from './PredictTab'
 import { Messages } from '../../components/Messages'
 import { t } from '../../i18n'
 import { ModelDiagram, type DiagramValues } from '../model/diagram/ModelDiagram'
 import { pathKey, type Layout } from '../model/diagram/layout'
 import type { Matrix, ModelSpec } from '../../api/types'
 
-type Tab = 'diagram' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'inner' | 'mediation' | 'boot'
+type Tab = 'diagram' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'inner' | 'mediation' | 'predict' | 'boot'
 
 const cls = (bad: boolean) => (bad ? 'bad' : undefined)
 const below = (v: number | null | undefined, min: number) => v !== null && v !== undefined && v < min
@@ -25,9 +26,14 @@ function subMatrix(m: Matrix, keep: string[]): Matrix {
   }
 }
 
-type Props = { analysis: Analysis; layout: Layout; onLayout: (l: Layout) => void }
+type Props = {
+  analysis: Analysis
+  layout: Layout
+  onLayout: (l: Layout) => void
+  onAnalysis: (a: Analysis) => void
+}
 
-export function ResultsView({ analysis, layout, onLayout }: Props) {
+export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
   const [tab, setTab] = useState<Tab>('diagram')
   const [busy, setBusy] = useState<'docx' | 'pdf' | null>(null)
   const [reportError, setReportError] = useState<string[]>([])
@@ -54,6 +60,7 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
     'cross',
     'inner',
     ...((r.indirect_effects?.length ?? 0) > 0 ? (['mediation'] as Tab[]) : []),
+    'predict',
     ...(b ? (['boot'] as Tab[]) : []),
   ]
   const formative = useMemo(() => new Set(r.formative ?? []), [r])
@@ -294,6 +301,8 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
       )}
 
       {tab === 'mediation' && <MediationTab result={r} boot={b} />}
+
+      {tab === 'predict' && <PredictTab analysis={analysis} onAnalysis={onAnalysis} />}
 
       {tab === 'boot' && b && (
         <>

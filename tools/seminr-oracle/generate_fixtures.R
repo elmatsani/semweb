@@ -182,3 +182,28 @@ write_json(list(nboot = 1000, paths = mat_to_list(unclass(bs)),
            file.path(out_dir, "mobi_ecsi_bootstrap.json"),
            digits = NA, auto_unbox = TRUE, pretty = TRUE)
 cat("Fixture ditulis: mobi_ecsi_bootstrap\n")
+
+# 5. PLSpredict acuan (mobi). Lipatan (fold) dicatat agar SEMWEB bisa memakai pembagian
+#    yang sama persis, sehingga RMSE/MAE PLS dan LM bisa dibandingkan dengan toleransi 1e-6.
+mobi_model <- suppressMessages(estimate_pls(mobi, mobi_mm, mobi_sm))
+pred_fixture <- function(technique, label, seed) {
+  n <- nrow(mobi)
+  set.seed(seed)
+  ord <- sample(n, n, replace = FALSE)
+  folds <- cut(seq(1, n), breaks = 10, labels = FALSE)
+  fold_of_row <- integer(n)
+  fold_of_row[ord] <- folds
+  set.seed(seed)
+  pred <- suppressMessages(suppressWarnings(
+    predict_pls(mobi_model, technique = technique, noFolds = 10)
+  ))
+  s <- summary(pred)
+  list(technique = label, folds = fold_of_row,
+       pls_oos = mat_to_list(unclass(s$PLS_out_of_sample)),
+       lm_oos = mat_to_list(unclass(s$LM_out_of_sample)),
+       pls_pred_head = mat_to_list(head(pred$items$PLS_out_of_sample, 5)))
+}
+write_json(list(DA = pred_fixture(predict_DA, "DA", 321), EA = pred_fixture(predict_EA, "EA", 654)),
+           file.path(out_dir, "mobi_ecsi_predict.json"),
+           digits = NA, auto_unbox = TRUE, pretty = TRUE)
+cat("Fixture ditulis: mobi_ecsi_predict\n")

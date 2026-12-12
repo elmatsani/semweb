@@ -5,6 +5,7 @@ import type {
   Job,
   Matrix,
   ModelSpec,
+  PredictOptions,
   Project,
   ProjectState,
   ProjectSummary,
@@ -114,6 +115,9 @@ export const api = {
   },
   getDataset(id: string): Promise<Dataset> {
     return request(`/api/datasets/${id}`)
+  },
+  runPredict(id: string, opts: PredictOptions): Promise<Analysis> {
+    return request(`/api/analyses/${id}/predict`, json(opts))
   },
   getAnalysis(id: string): Promise<Analysis> {
     return request(`/api/analyses/${id}`)

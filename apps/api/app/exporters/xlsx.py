@@ -273,6 +273,37 @@ def build_workbook(record: dict[str, Any]) -> bytes:
             [[r["from"], r["to"], *[r[k] for k in keys]] for r in boot["total_effects"]],
         )
 
+    pred = record.get("predict")
+    if pred:
+        ws = wb.create_sheet("Prediksi")
+        _table(
+            ws,
+            f"Q² blindfolding (jarak penghilangan D = {pred['omission_distance']})",
+            ["Konstruk", "SSO", "SSE", "Q² (= 1 - SSE/SSO)"],
+            [[q["construct"], q["sso"], q["sse"], q["q2"]] for q in pred["q2"]],
+            "Q² > 0 berarti model punya relevansi prediktif untuk konstruk tersebut.",
+        )
+        ws.append([])
+        _table(
+            ws,
+            f"PLSpredict ({pred['k']} lipatan × {pred['reps']} pengulangan, teknik "
+            f"{pred['technique']})",
+            ["Konstruk", "Indikator", "Q²predict", "RMSE PLS", "RMSE LM", "MAE PLS", "MAE LM"],
+            [
+                [
+                    i["construct"],
+                    i["indicator"],
+                    i["q2_predict"],
+                    i["pls_rmse"],
+                    i["lm_rmse"],
+                    i["pls_mae"],
+                    i["lm_mae"],
+                ]
+                for i in pred["items"]
+            ],
+            "PLS lebih baik dari benchmark LM bila RMSE PLS < RMSE LM (Shmueli et al., 2019).",
+        )
+
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

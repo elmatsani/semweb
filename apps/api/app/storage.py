@@ -122,6 +122,14 @@ class AnalysisStore:
             raise not_found("Hasil analisis")
         return row.record
 
+    def update(self, analysis_id: str, record: dict[str, Any]) -> None:
+        """Simpan ulang hasil (mis. setelah menambah PLSpredict)."""
+        self.get(analysis_id)
+        with db.engine.begin() as conn:
+            conn.execute(
+                db.analyses.update().where(db.analyses.c.id == analysis_id).values(record=record)
+            )
+
     def purge_older_than(self, days: int) -> int:
         """Hapus hasil lama yang tidak menjadi hasil terakhir sebuah proyek."""
         if days <= 0:
