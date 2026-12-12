@@ -13,15 +13,15 @@ import semweb_engine
 from fastapi import FastAPI
 
 from . import __version__ as api_version
-from . import auth, errors
-from .config import settings
-from .routers import analyses, datasets, models
-from .storage import datasets as datasets_store
+from . import auth, db, errors
+from .routers import analyses, datasets, models, projects
+from .storage import purge_expired
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    datasets_store.purge_older_than(settings.retention_days)
+    db.init_db()
+    purge_expired()
     yield
 
 
@@ -37,6 +37,7 @@ app.include_router(auth.router)
 app.include_router(datasets.router)
 app.include_router(models.router)
 app.include_router(analyses.router)
+app.include_router(projects.router)
 
 
 @app.get("/api/health", tags=["sistem"])

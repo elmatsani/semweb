@@ -9,7 +9,7 @@ from ..config import settings
 from ..errors import ApiError
 from ..ingest import profile_columns, read_csv_bytes
 from ..serialize import matrix
-from ..storage import datasets
+from ..storage import datasets, purge_expired
 
 router = APIRouter(prefix="/api/datasets", tags=["data"])
 
@@ -34,7 +34,7 @@ async def upload_dataset(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
             413, "file_terlalu_besar", f"Ukuran file melebihi {settings.max_upload_mb} MB."
         )
     frame = read_csv_bytes(raw, settings.max_rows, settings.max_columns)
-    datasets.purge_older_than(settings.retention_days)
+    purge_expired()
     meta = datasets.save(frame, name)
     profile = profile_columns(frame)
     identity = [c["name"] for c in profile if c["possible_identity"]]

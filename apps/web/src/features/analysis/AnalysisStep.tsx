@@ -9,16 +9,14 @@ type Props = {
   spec: ModelSpec
   ready: boolean
   onResult: (a: Analysis) => void
+  settings: AnalysisSettings
+  onSettings: (s: AnalysisSettings) => void
+  nBoot: number
+  seed: number
+  onBoot: (nBoot: number, seed: number) => void
 }
 
-export function AnalysisStep({ datasetId, spec, ready, onResult }: Props) {
-  const [settings, setSettings] = useState<AnalysisSettings>({
-    weighting: 'path',
-    missing: 'mean',
-    missing_value: null,
-  })
-  const [nBoot, setNBoot] = useState(500)
-  const [seed, setSeed] = useState(1)
+export function AnalysisStep({ datasetId, spec, ready, onResult, settings, onSettings: setSettings, nBoot, seed, onBoot }: Props) {
   const [busy, setBusy] = useState<null | 'pls' | 'boot'>(null)
   const [errors, setErrors] = useState<string[]>([])
 
@@ -86,11 +84,11 @@ export function AnalysisStep({ datasetId, spec, ready, onResult }: Props) {
       <div className="form-grid">
         <label>
           {t('run.nBoot')}
-          <input type="number" min={10} max={2000} value={nBoot} onChange={(e) => setNBoot(Number(e.target.value))} />
+          <input type="number" min={10} max={2000} value={nBoot} onChange={(e) => onBoot(Number(e.target.value), seed)} />
         </label>
         <label>
           {t('run.seed')}
-          <input type="number" min={0} value={seed} onChange={(e) => setSeed(Number(e.target.value))} />
+          <input type="number" min={0} value={seed} onChange={(e) => onBoot(nBoot, Number(e.target.value))} />
         </label>
       </div>
       <div className="row">

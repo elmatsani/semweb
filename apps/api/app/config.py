@@ -46,7 +46,8 @@ class Settings:
     )
     # Dataset yang tidak diakses lebih lama dari ini dihapus otomatis (0 = tidak pernah).
     retention_days: int = field(default_factory=lambda: _int("SEMWEB_RETENTION_DAYS", 30))
-    max_analyses_in_memory: int = field(default_factory=lambda: _int("SEMWEB_MAX_ANALYSES", 200))
+    # Kosong = SQLite di data_dir. Docker Compose memakai PostgreSQL.
+    database_url: str = field(default_factory=lambda: os.environ.get("SEMWEB_DATABASE_URL", ""))
 
 
 settings = Settings()

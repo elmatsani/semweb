@@ -582,3 +582,32 @@ button.small.on {
   border-color: var(--accent);
   color: #fff;
 }
+
+/* Proyek */
+.project-bar .row {
+  flex-wrap: wrap;
+}
+.project-bar .spacer {
+  flex: 1;
+}
+.project-bar input {
+  min-width: 18rem;
+}
+.project-list {
+  margin-top: 0.6rem;
+}
+th.text,
+td.text {
+  text-align: left;
+}
+td.actions {
+  white-space: nowrap;
+}
+td.actions button + button {
+  margin-left: 0.4rem;
+}
+button.danger {
+  background: #b42318;
+  border-color: #b42318;
+  color: #fff;
+}
