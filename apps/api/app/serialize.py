@@ -6,7 +6,14 @@ import math
 from typing import Any
 
 import pandas as pd
-from semweb_engine import BlindfoldResult, BootstrapResult, MGAResult, PLSResult, PredictResult
+from semweb_engine import (
+    BlindfoldResult,
+    BootstrapResult,
+    IPMAResult,
+    MGAResult,
+    PLSResult,
+    PredictResult,
+)
 
 
 def _num(v: Any) -> float | None:
@@ -242,4 +249,28 @@ def mga_result(m: MGAResult) -> dict[str, Any]:
             for c, r in m.micom.iterrows()
         ],
         "warnings": m.warnings,
+    }
+
+
+def ipma_result(r: IPMAResult) -> dict[str, Any]:
+    return {
+        "target": r.target,
+        "scale_min": r.scale_min,
+        "scale_max": r.scale_max,
+        "target_performance": _num(r.target_performance),
+        "constructs": [
+            {"construct": str(c), **{k: _num(v) for k, v in row.items()}}
+            for c, row in r.constructs.iterrows()
+        ],
+        "indicators": [
+            {
+                "indicator": str(i),
+                "construct": row["construct"],
+                "importance": _num(row["importance"]),
+                "performance": _num(row["performance"]),
+                "weight": _num(row["weight"]),
+            }
+            for i, row in r.indicators.iterrows()
+        ],
+        "warnings": r.warnings,
     }

@@ -41,6 +41,8 @@ semweb/
   (`Kualitas =~ Keandalan + Empati`, atau `<~` untuk HOC formatif).
 - Consistent PLS (`PLSSettings(consistent=True)`), sama dengan `seminr::PLSc`, termasuk koreksi
   HOC (van Riel et al., 2017); ikut dihitung di bootstrap dan MGA.
+- IPMA (`ipma(result, target, scale_min, scale_max)`) seperti Ringle & Sarstedt (2016):
+  kepentingan = efek total tak terstandar pada skor 0-100, performa = rata-rata skor 0-100.
 
 Contoh:
 
@@ -129,5 +131,5 @@ cd apps/web && npm install && npm run dev
 - [x] Analisis multigrup (MGA) dan MICOM, misalnya per jenis kelamin
 - [x] Konstruk orde tinggi (HOC), metode dua tahap, reflektif atau formatif
 - [x] Consistent PLS (PLSc)
-- [ ] IPMA (peta kepentingan-kinerja)
+- [x] IPMA (peta kepentingan-kinerja)
 - [ ] Antarmuka berbahasa Inggris

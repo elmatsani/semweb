@@ -150,3 +150,31 @@ def test_consistent_pls(client, dataset_id, mobi_syntax):
     assert pred.status_code == 422
     assert "PLSc" in pred.text
     assert client.get(f"/api/analyses/{a['id']}/report.docx").status_code == 200
+
+
+def test_ipma(client, dataset_id, mobi_syntax):
+    body = {"dataset_id": dataset_id, "model": {"syntax": mobi_syntax}}
+    a = client.post("/api/analyses/pls", json=body).json()
+    r = client.post(
+        f"/api/analyses/{a['id']}/ipma", json={"target": "Loyalty", "scale_min": 1, "scale_max": 10}
+    )
+    assert r.status_code == 200, r.text
+    ip = r.json()["ipma"]
+    assert ip["target"] == "Loyalty"
+    assert {c["construct"] for c in ip["constructs"]} == {
+        "Image",
+        "Expectation",
+        "Quality",
+        "Value",
+        "Satisfaction",
+        "Complaints",
+    }
+    assert all(0 <= c["performance"] <= 100 for c in ip["constructs"])
+    assert client.get(f"/api/analyses/{a['id']}").json()["ipma"]["target"] == "Loyalty"
+    for fmt in ("docx", "pdf"):
+        assert client.get(f"/api/analyses/{a['id']}/report.{fmt}").status_code == 200
+    assert client.get(f"/api/analyses/{a['id']}/export.xlsx").status_code == 200
+    bad = client.post(f"/api/analyses/{a['id']}/ipma", json={"target": "Image"})
+    assert bad.status_code == 422
+    bad = client.post(f"/api/analyses/{a['id']}/ipma", json={"target": "Loyalty", "scale_min": 5})
+    assert bad.status_code == 422

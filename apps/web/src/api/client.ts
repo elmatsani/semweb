@@ -3,6 +3,7 @@ import type {
   AnalysisSettings,
   Dataset,
   GroupColumn,
+  IPMAOptions,
   Job,
   MGAOptions,
   Matrix,
@@ -120,6 +121,9 @@ export const api = {
   },
   runPredict(id: string, opts: PredictOptions): Promise<Analysis> {
     return request(`/api/analyses/${id}/predict`, json(opts))
+  },
+  runIPMA(id: string, opts: IPMAOptions): Promise<Analysis> {
+    return request(`/api/analyses/${id}/ipma`, json(opts))
   },
   groupColumns(datasetId: string): Promise<GroupColumn[]> {
     return request(`/api/datasets/${datasetId}/groups`)

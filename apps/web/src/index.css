@@ -683,3 +683,48 @@ label.check {
 label.check input {
   margin-top: 4px;
 }
+
+/* Peta IPMA */
+.ipma-map {
+  width: 100%;
+  max-width: 720px;
+  margin: 12px 0;
+  display: block;
+}
+.ipma-map .grid {
+  stroke: #e2e8f0;
+}
+.ipma-map .mean {
+  stroke: #94a3b8;
+  stroke-dasharray: 4 3;
+}
+.ipma-map .tick {
+  font-size: 11px;
+  fill: #64748b;
+}
+.ipma-map .quadrant {
+  font-size: 11px;
+  fill: #b42318;
+  font-style: italic;
+}
+.ipma-map .axis {
+  font-size: 12px;
+  font-weight: 600;
+  fill: #1f2937;
+}
+.ipma-map .pt circle {
+  fill: #0f5ea8;
+  stroke: #fff;
+  stroke-width: 2;
+}
+.ipma-map .pt circle.hit {
+  fill: transparent;
+  stroke: none;
+}
+.ipma-map .pt:hover circle:first-child {
+  fill: #0b3d6e;
+}
+.ipma-map .label {
+  font-size: 11px;
+  fill: #1f2937;
+}

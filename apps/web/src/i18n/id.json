@@ -249,5 +249,20 @@
   "res.hocNote": "Konstruk orde tinggi (dua tahap): {items}. Nilai dimensi berasal dari tahap 1; nilai konstruk orde tinggi dihitung dari skor dimensinya sebagai indikator. HTMT dan Fornell-Larcker antara konstruk orde tinggi dan dimensinya sendiri tidak dinilai.",
   "run.consistent": "Consistent PLS (PLSc)",
   "run.consistentHint": "Koreksi bias untuk konstruk reflektif yang dianggap common factor (Dijkstra & Henseler, 2015). Biarkan mati untuk PLS-SEM biasa.",
-  "res.plsc": "Metode: Consistent PLS (PLSc); jalur, R², dan loading konstruk reflektif sudah dikoreksi."
+  "res.plsc": "Metode: Consistent PLS (PLSc); jalur, R², dan loading konstruk reflektif sudah dikoreksi.",
+  "res.tab.ipma": "IPMA",
+  "res.ipma.intro": "Peta kepentingan-kinerja (IPMA) menunjukkan konstruk mana yang paling penting bagi konstruk sasaran (kepentingan = efek total tak terstandar) dan seberapa baik performanya (rata-rata skor pada skala 0–100). Konstruk dengan kepentingan tinggi tetapi performa rendah (kanan bawah) adalah prioritas perbaikan.",
+  "res.ipma.target": "Konstruk sasaran",
+  "res.ipma.scaleMin": "Batas bawah skala",
+  "res.ipma.scaleMax": "Batas atas skala",
+  "res.ipma.auto": "otomatis",
+  "res.ipma.scaleHint": "Isi rentang skala kuesioner, misalnya 1 dan 5 untuk skala Likert 5 poin. Bila dikosongkan, dipakai nilai terkecil dan terbesar di data. Semua indikator sebaiknya searah (nilai besar = lebih baik).",
+  "res.ipma.run": "Hitung IPMA",
+  "res.ipma.targetPerf": "Performa {target}: {perf} (skala 0–100).",
+  "res.ipma.level.constructs": "Konstruk",
+  "res.ipma.level.indicators": "Indikator",
+  "res.ipma.importance": "Kepentingan",
+  "res.ipma.performance": "Performa (0–100)",
+  "res.ipma.priority": "prioritas perbaikan",
+  "res.ipma.mapLabel": "Peta kepentingan-kinerja"
 }

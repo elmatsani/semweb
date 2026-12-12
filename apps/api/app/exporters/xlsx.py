@@ -340,6 +340,31 @@ def build_workbook(record: dict[str, Any]) -> bytes:
             "PLS lebih baik dari benchmark LM bila RMSE PLS < RMSE LM (Shmueli et al., 2019).",
         )
 
+    ip = record.get("ipma")
+    if ip:
+        ws = wb.create_sheet("IPMA")
+        _table(
+            ws,
+            f"IPMA konstruk, sasaran: {ip['target']} (performa sasaran "
+            f"{ip['target_performance']:.1f})",
+            ["Konstruk", "Kepentingan", "Performa (0-100)", "Efek total baku"],
+            [
+                [c["construct"], c["importance"], c["performance"], c["total_effect"]]
+                for c in ip["constructs"]
+            ],
+            "Kepentingan = efek total tak terstandar; performa = rata-rata skor skala 0-100.",
+        )
+        ws.append([])
+        _table(
+            ws,
+            "IPMA indikator",
+            ["Indikator", "Konstruk", "Kepentingan", "Performa (0-100)", "Bobot ternormalisasi"],
+            [
+                [i["indicator"], i["construct"], i["importance"], i["performance"], i["weight"]]
+                for i in ip["indicators"]
+            ],
+        )
+
     mga = record.get("mga")
     if mga:
         _mga_sheet(wb.create_sheet("Multigrup"), mga)
