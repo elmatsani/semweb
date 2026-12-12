@@ -22,10 +22,12 @@ from .data import PreparedData, describe, prepare_data
 from .errors import DataError, EstimationError, ModelError, SemwebError, SyntaxModelError
 from .estimate import PLSResult, PLSSettings, estimate
 from .model import Construct, ModelSpec, Path, parse_syntax
+from .predict import BlindfoldResult, PredictResult, blindfolding, predict_pls
 
 __version__ = "0.1.0"
 
 __all__ = [
+    "BlindfoldResult",
     "BootstrapResult",
     "Construct",
     "DataError",
@@ -35,12 +37,15 @@ __all__ = [
     "PLSResult",
     "PLSSettings",
     "Path",
+    "PredictResult",
     "PreparedData",
     "SemwebError",
     "SyntaxModelError",
+    "blindfolding",
     "bootstrap",
     "describe",
     "estimate",
     "parse_syntax",
+    "predict_pls",
     "prepare_data",
 ]

@@ -105,12 +105,35 @@ export type MediationRow = {
   type_label: string
 }
 
+export type PredictOptions = { k: number; reps: number; technique: 'DA' | 'EA'; omission_distance: number }
+
+export type PredictResult = {
+  k: number
+  reps: number
+  seed: number
+  technique: 'DA' | 'EA'
+  omission_distance: number
+  items: {
+    indicator: string
+    construct: string
+    q2_predict: number | null
+    pls_rmse: number | null
+    pls_mae: number | null
+    lm_rmse: number | null
+    lm_mae: number | null
+  }[]
+  summary: { level: 'high' | 'medium' | 'low' | 'none'; better_than_lm: number; items: number; q2_all_positive: boolean }
+  q2: { construct: string; sso: number | null; sse: number | null; q2: number | null }[]
+  warnings: string[]
+}
+
 export type Analysis = {
   id: string
   type: 'pls' | 'bootstrap'
   dataset_id: string
   result: PLSResult
   bootstrap: BootstrapResult | null
+  predict?: PredictResult | null
 }
 
 export type Validation = { valid: boolean; problems: string[]; spec: ModelSpec | null }

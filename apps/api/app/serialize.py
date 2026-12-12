@@ -6,7 +6,7 @@ import math
 from typing import Any
 
 import pandas as pd
-from semweb_engine import BootstrapResult, PLSResult
+from semweb_engine import BlindfoldResult, BootstrapResult, PLSResult, PredictResult
 
 
 def _num(v: Any) -> float | None:
@@ -163,4 +163,27 @@ def bootstrap_result(b: BootstrapResult) -> dict[str, Any]:
             }
             for m in b.mediation.to_dict("records")
         ],
+    }
+
+
+def predict_result(pred: PredictResult, bf: BlindfoldResult) -> dict[str, Any]:
+    return {
+        "k": pred.k,
+        "reps": pred.reps,
+        "seed": pred.seed,
+        "technique": pred.technique,
+        "items": [
+            {
+                "indicator": str(ind),
+                **{k: (v if k == "construct" else _num(v)) for k, v in row.items()},
+            }
+            for ind, row in pred.items.iterrows()
+        ],
+        "summary": pred.summary,
+        "omission_distance": bf.omission_distance,
+        "q2": [
+            {"construct": str(c), "sso": _num(r["sso"]), "sse": _num(r["sse"]), "q2": _num(r["q2"])}
+            for c, r in bf.constructs.iterrows()
+        ],
+        "warnings": bf.warnings,
     }

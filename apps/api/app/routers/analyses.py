@@ -1,21 +1,21 @@
 from __future__ import annotations
 
 import threading
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter
 from fastapi.responses import Response
-from pydantic import BaseModel
-from semweb_engine import bootstrap, estimate
+from pydantic import BaseModel, Field
+from semweb_engine import ModelSpec, blindfolding, bootstrap, estimate, predict_pls, prepare_data
 
 from ..config import settings
 from ..errors import ApiError
 from ..exporters.xlsx import build_workbook
 from ..report import make_report, write_docx, write_pdf
-from ..schemas import BootstrapRequest, PLSRequest
-from ..serialize import bootstrap_result, pls_result
+from ..schemas import BootstrapRequest, PLSRequest, SettingsInput
+from ..serialize import bootstrap_result, pls_result, predict_result
 from ..services import check_bootstrap_limits, prepare
-from ..storage import analyses
+from ..storage import analyses, datasets
 
 router = APIRouter(prefix="/api/analyses", tags=["analisis"])
 
@@ -29,6 +29,7 @@ def _public(analysis_id: str, record: dict[str, Any]) -> dict[str, Any]:
         "dataset_id": record["dataset_id"],
         "result": record["result"],
         "bootstrap": record.get("bootstrap"),
+        "predict": record.get("predict"),
     }
 
 
@@ -82,6 +83,39 @@ def run_bootstrap(req: BootstrapRequest) -> dict[str, Any]:
 @router.get("/{analysis_id}")
 def get_analysis(analysis_id: str) -> dict[str, Any]:
     return _public(analysis_id, analyses.get(analysis_id))
+
+
+class PredictRequest(BaseModel):
+    k: int = Field(default=10, ge=2, le=20, description="Jumlah lipatan (fold).")
+    reps: int = Field(default=10, ge=1, le=20, description="Jumlah pengulangan.")
+    technique: Literal["DA", "EA"] = "DA"
+    seed: int = Field(default=1, ge=0)
+    omission_distance: int = Field(default=7, ge=5, le=25)
+
+
+@router.post("/{analysis_id}/predict")
+def run_predict(analysis_id: str, req: PredictRequest) -> dict[str, Any]:
+    """Q² blindfolding dan PLSpredict untuk hasil analisis yang sudah ada (disimpan bersamanya)."""
+    record = analyses.get(analysis_id)
+    res = record["result"]
+    spec = ModelSpec.from_dict(res["model"])
+    eng = SettingsInput(
+        weighting=res["settings"]["weighting"],
+        max_iter=res["settings"]["max_iter"],
+        missing=res["settings"]["missing"],
+        missing_value=res["settings"]["missing_value"],
+    ).to_engine()
+    frame = datasets.load(record["dataset_id"])
+    prepared = prepare_data(frame, spec, eng.missing, eng.missing_value)
+    if prepared.n < req.k * 2:
+        raise ApiError(422, "data_terlalu_sedikit", f"Data terlalu sedikit untuk {req.k} lipatan.")
+    pred = predict_pls(
+        prepared, spec, eng, k=req.k, reps=req.reps, seed=req.seed, technique=req.technique
+    )
+    bf = blindfolding(prepared, spec, eng, omission_distance=req.omission_distance)
+    record = {**record, "predict": predict_result(pred, bf)}
+    analyses.update(analysis_id, record)
+    return _public(analysis_id, record)
 
 
 @router.get("/{analysis_id}/export.xlsx")

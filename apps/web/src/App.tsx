@@ -214,7 +214,7 @@ export default function App() {
         seed={boot.seed}
         onBoot={(nBoot, seed) => setBoot({ nBoot, seed })}
       />
-      {analysis && <ResultsView analysis={analysis} layout={layout} onLayout={setLayout} />}
+      {analysis && <ResultsView analysis={analysis} layout={layout} onLayout={setLayout} onAnalysis={setAnalysis} />}
       <footer>
         {t('footer.note')}
         {health && ` · ${t('status.engine', { version: health.engine_version })}`}
