@@ -13,7 +13,7 @@ import semweb_engine
 from fastapi import FastAPI
 
 from . import __version__ as api_version
-from . import auth, db, errors, jobs
+from . import auth, db, errors, jobs, users
 from .config import settings
 from .routers import analyses, datasets, models, projects
 from .routers import jobs as jobs_router
@@ -23,6 +23,7 @@ from .storage import purge_expired
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init_db()
+    users.bootstrap()
     purge_expired()
     if not settings.redis_url:
         # Antrean lokal hilang saat API berhenti; pekerjaan Celery tetap di Redis.

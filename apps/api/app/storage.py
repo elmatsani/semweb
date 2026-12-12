@@ -21,6 +21,7 @@ from sqlalchemy import delete, select
 
 from . import db
 from .config import settings
+from .context import can_access, owner_id
 from .errors import not_found
 
 _ID_RE = re.compile(r"^[0-9a-f]{32}$")
@@ -57,27 +58,35 @@ class DatasetStore:
         d.mkdir(parents=True, exist_ok=False)
         frame.to_csv(d / "data.csv", index=False)
         meta = DatasetMeta(dataset_id, filename, len(frame), [str(c) for c in frame.columns])
-        (d / "meta.json").write_text(json.dumps(meta.to_dict()), encoding="utf-8")
+        stored = {**meta.to_dict(), "owner_id": owner_id()}
+        (d / "meta.json").write_text(json.dumps(stored), encoding="utf-8")
         return meta
 
-    def meta(self, dataset_id: str) -> DatasetMeta:
+    def _read(self, dataset_id: str) -> dict[str, Any]:
+        """Baca meta.json; dataset milik pengguna lain dianggap tidak ada."""
         p = self._dir(dataset_id) / "meta.json"
         if not p.exists():
             raise not_found("Dataset")
-        p.touch()  # catat waktu akses terakhir untuk penghapusan otomatis
-        return DatasetMeta(**json.loads(p.read_text(encoding="utf-8")))
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if not can_access(data.pop("owner_id", None)):
+            raise not_found("Dataset")
+        return data
+
+    def meta(self, dataset_id: str) -> DatasetMeta:
+        data = self._read(dataset_id)
+        (self._dir(dataset_id) / "meta.json").touch()  # waktu akses untuk penghapusan otomatis
+        return DatasetMeta(**data)
 
     def load(self, dataset_id: str) -> pd.DataFrame:
+        self._read(dataset_id)
         p = self._dir(dataset_id) / "data.csv"
         if not p.exists():
             raise not_found("Dataset")
         return pd.read_csv(p)
 
     def delete(self, dataset_id: str) -> None:
-        d = self._dir(dataset_id)
-        if not d.exists():
-            raise not_found("Dataset")
-        shutil.rmtree(d)
+        self._read(dataset_id)
+        shutil.rmtree(self._dir(dataset_id))
 
     def purge_older_than(
         self, days: int, now: float | None = None, keep: set[str] | None = None
@@ -106,7 +115,10 @@ class AnalysisStore:
         with db.engine.begin() as conn:
             conn.execute(
                 db.analyses.insert().values(
-                    id=analysis_id, dataset_id=record.get("dataset_id"), record=record
+                    id=analysis_id,
+                    dataset_id=record.get("dataset_id"),
+                    owner_id=owner_id(),
+                    record=record,
                 )
             )
         return analysis_id
@@ -116,9 +128,11 @@ class AnalysisStore:
             raise not_found("Hasil analisis")
         with db.engine.connect() as conn:
             row = conn.execute(
-                select(db.analyses.c.record).where(db.analyses.c.id == analysis_id)
+                select(db.analyses.c.record, db.analyses.c.owner_id).where(
+                    db.analyses.c.id == analysis_id
+                )
             ).first()
-        if row is None:
+        if row is None or not can_access(row.owner_id):
             raise not_found("Hasil analisis")
         return row.record
 

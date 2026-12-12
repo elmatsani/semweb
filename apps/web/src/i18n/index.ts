@@ -46,6 +46,10 @@ export function setLanguage(next: Language): void {
   }
 }
 
+export function hasKey(key: string): boolean {
+  return key in current || key in catalogs.id
+}
+
 export function t(key: string, params: Record<string, string | number> = {}): string {
   const template = current[key] ?? catalogs.id[key] ?? key
   return template.replace(/\{(\w+)\}/g, (_, name: string) =>

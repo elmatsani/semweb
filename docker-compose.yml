@@ -1,6 +1,6 @@
 # SEMWEB untuk server lokal atau VPS pribadi.
 #
-#   cp .env.example .env      # isi kata sandi, dsb.
+#   cp .env.example .env      # isi akun admin pertama, dsb.
 #   docker compose up -d --build
 #
 # Buka http://localhost:8080 (atau port SEMWEB_PORT).
@@ -28,8 +28,17 @@ services:
         condition: service_started
     environment:
       <<: *api-env
-      SEMWEB_PASSWORD: ${SEMWEB_PASSWORD:-}
       SEMWEB_SECRET_KEY: ${SEMWEB_SECRET_KEY:-}
+      SEMWEB_ADMIN_EMAIL: ${SEMWEB_ADMIN_EMAIL:-}
+      SEMWEB_ADMIN_PASSWORD: ${SEMWEB_ADMIN_PASSWORD:-}
+      SEMWEB_REGISTRATION: ${SEMWEB_REGISTRATION:-open}
+      SEMWEB_PUBLIC_URL: ${SEMWEB_PUBLIC_URL:-}
+      SEMWEB_SMTP_HOST: ${SEMWEB_SMTP_HOST:-}
+      SEMWEB_SMTP_PORT: ${SEMWEB_SMTP_PORT:-587}
+      SEMWEB_SMTP_SECURITY: ${SEMWEB_SMTP_SECURITY:-starttls}
+      SEMWEB_SMTP_USER: ${SEMWEB_SMTP_USER:-}
+      SEMWEB_SMTP_PASSWORD: ${SEMWEB_SMTP_PASSWORD:-}
+      SEMWEB_SMTP_FROM: ${SEMWEB_SMTP_FROM:-}
       SEMWEB_COOKIE_SECURE: ${SEMWEB_COOKIE_SECURE:-0}
       SEMWEB_MAX_UPLOAD_MB: ${SEMWEB_MAX_UPLOAD_MB:-20}
     volumes:
