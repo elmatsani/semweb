@@ -33,6 +33,7 @@ class SettingsInput(BaseModel):
     missing_value: float | None = Field(
         default=None, description="Kode angka untuk nilai hilang, mis. -99."
     )
+    consistent: bool = Field(default=False, description="Consistent PLS (PLSc).")
 
     def to_engine(self) -> PLSSettings:
         return PLSSettings(
@@ -40,6 +41,7 @@ class SettingsInput(BaseModel):
             max_iter=self.max_iter,
             missing=self.missing,
             missing_value=self.missing_value,
+            consistent=self.consistent,
         )
 
 

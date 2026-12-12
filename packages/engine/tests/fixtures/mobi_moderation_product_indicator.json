@@ -3,6 +3,7 @@
   "seminr_version": "2.6.0",
   "syntax": "Image =~ IMAG1 + IMAG2 + IMAG3 + IMAG4 + IMAG5\nExpectation =~ CUEX1 + CUEX2 + CUEX3\nValue =~ PERV1 + PERV2\nSatisfaction =~ CUSA1 + CUSA2 + CUSA3\nSatisfaction ~ Image + Expectation + Value + Image*Expectation\nImage*Expectation := product_indicator",
   "missing_value": null,
+  "consistent": false,
   "iterations": 7,
   "outer_weights": {
     "rows": ["IMAG1", "IMAG2", "IMAG3", "IMAG4", "IMAG5", "CUEX1", "CUEX2", "CUEX3", "PERV1", "PERV2", "CUSA1", "CUSA2", "CUSA3", "IMAG1*CUEX1", "IMAG1*CUEX2", "IMAG1*CUEX3", "IMAG2*CUEX1", "IMAG2*CUEX2", "IMAG2*CUEX3", "IMAG3*CUEX1", "IMAG3*CUEX2", "IMAG3*CUEX3", "IMAG4*CUEX1", "IMAG4*CUEX2", "IMAG4*CUEX3", "IMAG5*CUEX1", "IMAG5*CUEX2", "IMAG5*CUEX3"],

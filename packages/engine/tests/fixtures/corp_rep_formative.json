@@ -3,6 +3,7 @@
   "seminr_version": "2.6.0",
   "syntax": "QUAL <~ qual_1 + qual_2 + qual_3 + qual_4 + qual_5 + qual_6 + qual_7 + qual_8\nPERF <~ perf_1 + perf_2 + perf_3 + perf_4 + perf_5\nCSOR <~ csor_1 + csor_2 + csor_3 + csor_4 + csor_5\nATTR <~ attr_1 + attr_2 + attr_3\nCOMP =~ comp_1 + comp_2 + comp_3\nLIKE =~ like_1 + like_2 + like_3\nCUSA =~ cusa\nCUSL =~ cusl_1 + cusl_2 + cusl_3\nCOMP ~ QUAL + PERF + CSOR + ATTR\nLIKE ~ QUAL + PERF + CSOR + ATTR\nCUSA ~ COMP + LIKE\nCUSL ~ COMP + LIKE + CUSA",
   "missing_value": -99,
+  "consistent": false,
   "iterations": 8,
   "outer_weights": {
     "rows": ["qual_1", "qual_2", "qual_3", "qual_4", "qual_5", "qual_6", "qual_7", "qual_8", "perf_1", "perf_2", "perf_3", "perf_4", "perf_5", "csor_1", "csor_2", "csor_3", "csor_4", "csor_5", "attr_1", "attr_2", "attr_3", "comp_1", "comp_2", "comp_3", "like_1", "like_2", "like_3", "cusa", "cusl_1", "cusl_2", "cusl_3"],

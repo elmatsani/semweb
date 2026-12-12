@@ -3,6 +3,7 @@
   "seminr_version": "2.6.0",
   "syntax": "COMP =~ comp_1 + comp_2 + comp_3\nLIKE =~ like_1 + like_2 + like_3\nCUSA =~ cusa\nCUSL =~ cusl_1 + cusl_2 + cusl_3\nCUSA ~ COMP + LIKE\nCUSL ~ COMP + LIKE + CUSA",
   "missing_value": -99,
+  "consistent": false,
   "iterations": 4,
   "outer_weights": {
     "rows": ["comp_1", "comp_2", "comp_3", "like_1", "like_2", "like_3", "cusa", "cusl_1", "cusl_2", "cusl_3"],

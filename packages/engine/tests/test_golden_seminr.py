@@ -18,7 +18,11 @@ TOL = 1e-6
 def _run(golden):
     fx, df = golden
     spec = parse_syntax(fx["syntax"])
-    return fx, estimate(df, spec, PLSSettings(missing_value=fx["missing_value"]))
+    return fx, estimate(
+        df,
+        spec,
+        PLSSettings(missing_value=fx["missing_value"], consistent=fx.get("consistent", False)),
+    )
 
 
 def _reflective(fx, frame: pd.DataFrame, cols: bool = False) -> pd.DataFrame:

@@ -107,6 +107,16 @@ export function AnalysisStep({ datasetId, spec, ready, onResult, settings, onSet
           />
         </label>
       </div>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={settings.consistent ?? false}
+          onChange={(e) => setSettings({ ...settings, consistent: e.target.checked })}
+        />
+        <span>
+          <strong>{t('run.consistent')}</strong> <span className="hint">{t('run.consistentHint')}</span>
+        </span>
+      </label>
       <div className="row">
         <button className="primary" disabled={!ready || busy !== null} onClick={() => void run('pls')}>
           {busy === 'pls' ? t('run.running') : t('run.pls')}

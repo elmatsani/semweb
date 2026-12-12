@@ -63,7 +63,9 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
     'inner',
     ...((r.simple_slopes?.length ?? 0) > 0 ? (['moderation'] as Tab[]) : []),
     ...((r.indirect_effects?.length ?? 0) > 0 ? (['mediation'] as Tab[]) : []),
-    ...((r.interactions?.length ?? 0) === 0 && (r.higher_order?.length ?? 0) === 0 ? (['predict'] as Tab[]) : []),
+    ...((r.interactions?.length ?? 0) === 0 && (r.higher_order?.length ?? 0) === 0 && !r.settings?.consistent
+      ? (['predict'] as Tab[])
+      : []),
     ...((r.interactions?.length ?? 0) === 0 ? (['mga'] as Tab[]) : []),
     ...(b ? (['boot'] as Tab[]) : []),
   ]
@@ -127,6 +129,7 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
       <p className="hint">
         {t('res.summary', { n: r.n, iter: r.iterations })}{' '}
         {r.converged ? t('res.converged') : t('res.notConverged')}
+        {r.settings?.consistent && <> {t('res.plsc')}</>}
       </p>
       <Messages kind="error" items={reportError} />
       <Messages kind="warning" items={[...r.warnings, ...(b?.warnings ?? [])]} />

@@ -22,7 +22,8 @@ mat_to_list <- function(m) {
   list(rows = rownames(m), cols = colnames(m), values = unname(as.matrix(m)))
 }
 
-make_fixture <- function(name, data, mm, sm, syntax, missing_value = NA, nboot = 0) {
+make_fixture <- function(name, data, mm, sm, syntax, missing_value = NA, nboot = 0,
+                         consistent = FALSE) {
   model <- suppressMessages(suppressWarnings(
     estimate_pls(data = data, measurement_model = mm, structural_model = sm,
                  missing_value = missing_value)
@@ -39,6 +40,7 @@ make_fixture <- function(name, data, mm, sm, syntax, missing_value = NA, nboot =
     seminr_version = as.character(packageVersion("seminr")),
     syntax = syntax,
     missing_value = missing_value,
+    consistent = consistent,
     iterations = model$iterations,
     outer_weights = mat_to_list(model$outer_weights),
     outer_loadings = mat_to_list(model$outer_loadings),
@@ -300,3 +302,40 @@ for (w in c("A", "B")) {
   )
   make_fixture(paste0("mobi_hoc_mode_", tolower(w)), mobi, hoc_mm, hoc_sm, hoc_syntax)
 }
+
+# 9. Consistent PLS (PLSc): konstruk reflektif sebagai common factor (reflective() di seminr).
+plsc_mobi_mm <- constructs(
+  reflective("Image",        multi_items("IMAG", 1:5)),
+  reflective("Expectation",  multi_items("CUEX", 1:3)),
+  reflective("Quality",      multi_items("PERQ", 1:7)),
+  reflective("Value",        multi_items("PERV", 1:2)),
+  reflective("Satisfaction", multi_items("CUSA", 1:3)),
+  reflective("Complaints",   single_item("CUSCO")),
+  reflective("Loyalty",      multi_items("CUSL", 1:3))
+)
+make_fixture("mobi_plsc", mobi, plsc_mobi_mm, mobi_sm, mobi_syntax, consistent = TRUE)
+
+plsc_corp_mm <- constructs(
+  composite("QUAL", multi_items("qual_", 1:8), weights = mode_B),
+  composite("PERF", multi_items("perf_", 1:5), weights = mode_B),
+  composite("CSOR", multi_items("csor_", 1:5), weights = mode_B),
+  composite("ATTR", multi_items("attr_", 1:3), weights = mode_B),
+  reflective("COMP", multi_items("comp_", 1:3)),
+  reflective("LIKE", multi_items("like_", 1:3)),
+  reflective("CUSA", single_item("cusa")),
+  reflective("CUSL", multi_items("cusl_", 1:3))
+)
+make_fixture("corp_rep_formative_plsc", corp_rep_data, plsc_corp_mm, corp_full_sm,
+             corp_full_syntax, missing_value = -99, consistent = TRUE)
+
+plsc_hoc_mm <- constructs(
+  reflective("Image",        multi_items("IMAG", 1:5)),
+  reflective("Expectation",  multi_items("CUEX", 1:3)),
+  higher_composite("Citra", c("Image", "Expectation"), method = two_stage),
+  reflective("Quality",      multi_items("PERQ", 1:7)),
+  reflective("Value",        multi_items("PERV", 1:2)),
+  reflective("Satisfaction", multi_items("CUSA", 1:3)),
+  reflective("Loyalty",      multi_items("CUSL", 1:3))
+)
+make_fixture("mobi_hoc_plsc", mobi, plsc_hoc_mm, hoc_sm, sub("<~", "=~", hoc_syntax, fixed = TRUE),
+             consistent = TRUE)

@@ -14,7 +14,7 @@ import { t } from './i18n'
 
 type Health = { status: string; engine_version: string }
 
-const defaultSettings: AnalysisSettings = { weighting: 'path', missing: 'mean', missing_value: null }
+const defaultSettings: AnalysisSettings = { weighting: 'path', missing: 'mean', missing_value: null, consistent: false }
 const LAST_PROJECT = 'semweb:last-project'
 
 export default function App() {
