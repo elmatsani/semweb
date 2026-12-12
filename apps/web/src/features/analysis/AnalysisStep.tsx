@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
-import type { Analysis, AnalysisSettings, ModelSpec } from '../../api/types'
+import type { Analysis, AnalysisSettings, Job, ModelSpec } from '../../api/types'
 import { Messages } from '../../components/Messages'
 import { t } from '../../i18n'
 
@@ -19,23 +19,56 @@ type Props = {
 export function AnalysisStep({ datasetId, spec, ready, onResult, settings, onSettings: setSettings, nBoot, seed, onBoot }: Props) {
   const [busy, setBusy] = useState<null | 'pls' | 'boot'>(null)
   const [errors, setErrors] = useState<string[]>([])
+  const [notice, setNotice] = useState<string[]>([])
+  const [job, setJob] = useState<Job | null>(null)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+
+  /** Pantau pekerjaan antrean sampai selesai, lalu ambil hasilnya. */
+  async function follow(first: Job): Promise<Analysis | null> {
+    let j = first
+    while (alive.current && (j.status === 'queued' || j.status === 'running')) {
+      setJob(j)
+      await new Promise((r) => setTimeout(r, 1000))
+      j = await api.getJob(j.id)
+    }
+    setJob(null)
+    if (j.status === 'done' && j.analysis_id) return api.getAnalysis(j.analysis_id)
+    if (j.status === 'cancelled') setNotice([t('run.cancelled')])
+    if (j.status === 'failed') setErrors([j.error ?? t('run.failed')])
+    return null
+  }
 
   async function run(kind: 'pls' | 'boot') {
     if (!datasetId) return
     setBusy(kind)
     setErrors([])
+    setNotice([])
     try {
       const a =
         kind === 'pls'
           ? await api.runPLS(datasetId, spec, settings)
-          : await api.runBootstrap(datasetId, spec, settings, nBoot, seed)
-      onResult(a)
+          : await follow(await api.startBootstrap(datasetId, spec, settings, nBoot, seed))
+      if (a) onResult(a)
     } catch (e) {
       setErrors(e instanceof ApiError ? e.messages : [String(e)])
     } finally {
+      setJob(null)
       setBusy(null)
     }
   }
+
+  async function cancel() {
+    if (!job) return
+    setJob(await api.cancelJob(job.id).catch(() => job))
+  }
+
+  const pct = job && job.total ? Math.round((100 * job.done) / job.total) : 0
 
   return (
     <section className="card">
@@ -95,9 +128,25 @@ export function AnalysisStep({ datasetId, spec, ready, onResult, settings, onSet
         <button disabled={!ready || busy !== null} onClick={() => void run('boot')}>
           {busy === 'boot' ? t('run.running') : t('run.runBootstrap')}
         </button>
-        <span className="hint">{t('run.bootstrapHint')}</span>
+        {!job && <span className="hint">{t('run.bootstrapHint')}</span>}
       </div>
+      {job && (
+        <div className="job-progress" role="status">
+          {job.status === 'queued' ? (
+            <span>{t('run.queued', { n: (job.queue_position ?? 0) + 1 })}</span>
+          ) : (
+            <>
+              <progress max={job.total} value={job.done} />
+              <span>{t('run.progress', { done: job.done, total: job.total, pct })}</span>
+            </>
+          )}
+          <button className="small" onClick={() => void cancel()} disabled={job.cancel_requested}>
+            {job.cancel_requested ? t('run.cancelling') : t('run.cancel')}
+          </button>
+        </div>
+      )}
       {!ready && <p className="hint">{t('run.notReady')}</p>}
+      <Messages kind="warning" items={notice} />
       <Messages kind="error" items={errors} />
     </section>
   )

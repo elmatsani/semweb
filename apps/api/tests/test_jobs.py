@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+import time
+
+from app import db, jobs
+
+
+def _wait(client, job_id: str, timeout: float = 60) -> dict:
+    end = time.time() + timeout
+    while time.time() < end:
+        j = client.get(f"/api/jobs/{job_id}").json()
+        if j["status"] not in ("queued", "running"):
+            return j
+        time.sleep(0.1)
+    raise AssertionError("pekerjaan tidak selesai")
+
+
+def test_bootstrap_job_runs_and_matches_sync(client, dataset_id, mobi_syntax):
+    body = {"dataset_id": dataset_id, "model": {"syntax": mobi_syntax}, "n_boot": 60, "seed": 7}
+    r = client.post("/api/jobs/bootstrap", json=body)
+    assert r.status_code == 202, r.text
+    j = _wait(client, r.json()["id"])
+    assert j["status"] == "done" and j["done"] == j["total"] == 60
+    queued = client.get(f"/api/analyses/{j['analysis_id']}").json()
+    direct = client.post("/api/analyses/bootstrap", json=body).json()
+    assert queued["bootstrap"]["paths"] == direct["bootstrap"]["paths"]
+
+
+def test_job_validation_is_immediate(client, dataset_id):
+    r = client.post(
+        "/api/jobs/bootstrap",
+        json={"dataset_id": dataset_id, "model": {"syntax": "A =~ tidak_ada\nB =~ x\nB ~ A"}},
+    )
+    assert r.status_code == 422
+    r = client.post(
+        "/api/jobs/bootstrap",
+        json={"dataset_id": dataset_id, "model": {"syntax": "A =~ x"}, "n_boot": 999999},
+    )
+    assert r.status_code == 422
+    assert client.get("/api/jobs/bukan-id").status_code == 404
+
+
+def test_cancel_running_job(client, dataset_id, mobi_syntax, monkeypatch):
+    monkeypatch.setattr(jobs, "PROGRESS_INTERVAL", 0.0)
+    body = {"dataset_id": dataset_id, "model": {"syntax": mobi_syntax}, "n_boot": 2000}
+    job_id = client.post("/api/jobs/bootstrap", json=body).json()["id"]
+    while client.get(f"/api/jobs/{job_id}").json()["status"] == "queued":
+        time.sleep(0.02)
+    assert client.post(f"/api/jobs/{job_id}/cancel").json()["cancel_requested"]
+    j = _wait(client, job_id)
+    assert j["status"] == "cancelled" and j["analysis_id"] is None and j["done"] < 2000
+
+
+def test_cancel_queued_job_and_interrupted(client, dataset_id, mobi_syntax):
+    # Pekerjaan yang dibatalkan sebelum mulai tidak dijalankan.
+    body = {"dataset_id": dataset_id, "model": {"syntax": mobi_syntax}, "n_boot": 20}
+    job_id = "f" * 32
+    with db.engine.begin() as conn:
+        conn.execute(
+            db.jobs.insert().values(
+                id=job_id,
+                kind="bootstrap",
+                status="queued",
+                request=body,
+                done=0,
+                total=20,
+                cancel_requested=True,
+            )
+        )
+    jobs.run_job(job_id)
+    assert client.get(f"/api/jobs/{job_id}").json()["status"] == "cancelled"
+    with db.engine.begin() as conn:
+        conn.execute(db.jobs.update().where(db.jobs.c.id == job_id).values(status="running"))
+    assert jobs.fail_interrupted(("running",)) >= 1
+    j = client.get(f"/api/jobs/{job_id}").json()
+    assert j["status"] == "failed" and "dijalankan ulang" in j["error"]

@@ -6,6 +6,7 @@ import json
 
 import numpy as np
 import pandas as pd
+import pytest
 from conftest import FIXTURES, ref_frame
 
 from semweb_engine import bootstrap, parse_syntax
@@ -53,3 +54,24 @@ def test_summary_columns(mobi):
         assert list(table.columns) == ["original", "mean", "sd", "t", "p", "ci_lower", "ci_upper"]
         assert ((table["p"] >= 0) & (table["p"] <= 1)).all()
     assert "IMAG1 <- Image" in res.loadings.index
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_progress_can_cancel(workers):
+    rng = np.random.default_rng(0)
+    z = rng.normal(size=(120, 1))
+    df = pd.DataFrame(z + rng.normal(scale=0.5, size=(120, 4)), columns=["a1", "a2", "b1", "b2"])
+    spec = parse_syntax("A =~ a1 + a2\nB =~ b1 + b2\nB ~ A")
+    seen: list[int] = []
+
+    class Stop(Exception):
+        pass
+
+    def progress(done: int) -> None:
+        seen.append(done)
+        if done >= 20:
+            raise Stop
+
+    with pytest.raises(Stop):
+        bootstrap(df, spec, n=400, on_progress=progress, n_workers=workers)
+    assert seen and seen[-1] < 400

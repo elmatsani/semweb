@@ -11,7 +11,7 @@ berapa pun jumlah proses paralel yang dipakai.
 from __future__ import annotations
 
 from collections.abc import Callable
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -108,7 +108,8 @@ def bootstrap(
 ) -> BootstrapResult:
     """Jalankan bootstrapping ``n`` resampel.
 
-    ``on_progress`` dipanggil dengan jumlah resampel yang sudah selesai.
+    ``on_progress`` dipanggil dengan jumlah resampel yang sudah selesai. Bila ``on_progress``
+    melempar exception, bootstrapping berhenti dan exception itu diteruskan (pembatalan).
     ``n_workers > 1`` membagi resampel ke beberapa proses.
     """
     if n < 2:
@@ -139,14 +140,18 @@ def bootstrap(
             futures = {
                 pool.submit(_run_chunk, raw, st, settings, c): k for k, c in enumerate(chunks)
             }
-            from concurrent.futures import as_completed
-
-            for fut in as_completed(futures):
-                k = futures[fut]
-                results[k] = fut.result()
-                done += len(chunks[k])
-                if on_progress:
-                    on_progress(done)
+            try:
+                for fut in as_completed(futures):
+                    k = futures[fut]
+                    results[k] = fut.result()
+                    done += len(chunks[k])
+                    if on_progress:
+                        on_progress(done)
+            except BaseException:
+                # on_progress boleh melempar exception untuk membatalkan: hentikan sisa chunk.
+                for f in futures:
+                    f.cancel()
+                raise
     else:
         for k, c in enumerate(chunks):
             results[k] = _run_chunk(raw, st, settings, c)

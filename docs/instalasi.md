@@ -84,7 +84,7 @@ Caddy mengurus sertifikat HTTPS (Let's Encrypt) secara otomatis. Buka
 | Keperluan | Perintah |
 |---|---|
 | Melihat status | `docker compose ps` |
-| Melihat log | `docker compose logs -f api` |
+| Melihat log | `docker compose logs -f api` (bootstrapping: `docker compose logs -f worker`) |
 | Menghentikan | `docker compose down` |
 | Memperbarui ke versi terbaru | `git pull && docker compose up -d --build` (tambahkan `--profile https` bila memakai HTTPS) |
 | Mencadangkan basis data proyek | `docker compose exec db pg_dump -U semweb semweb > cadangan-semweb.sql` |
@@ -108,7 +108,7 @@ Caddy mengurus sertifikat HTTPS (Let's Encrypt) secara otomatis. Buka
 | Ukuran file unggahan | 20 MB (`SEMWEB_MAX_UPLOAD_MB`) |
 | Resampel bootstrap | maks 2.000 (`SEMWEB_MAX_BOOTSTRAP`) |
 | Baris data untuk bootstrap | maks 2.000 |
-| Bootstrapping bersamaan | 2 |
+| Bootstrapping bersamaan | 2 (`SEMWEB_MAX_CONCURRENT_BOOTSTRAPS`); permintaan lain menunggu di antrean |
 | Lama sesi login | 12 jam (`SEMWEB_SESSION_HOURS`) |
 | Percobaan login gagal | 10 kali per 15 menit per alamat IP |
 

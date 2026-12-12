@@ -16,6 +16,7 @@ dependencies = [
   "reportlab>=4.2",
   "sqlalchemy>=2.0",
   "psycopg[binary]>=3.1",
+  "celery[redis]>=5.4",
   "semweb-engine",
 ]
 
