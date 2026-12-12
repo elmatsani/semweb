@@ -16,8 +16,25 @@ const IND_OFFSET = 64
 const COL_W = 340
 const ROW_H = 230
 
+/** Konstruk orde tinggi (HOC): semua "indikatornya" adalah nama konstruk lain (dimensi). */
+export function higherOrder(spec: ModelSpec): Map<string, string[]> {
+  const names = new Set(spec.constructs.map((c) => c.name))
+  const out = new Map<string, string[]>()
+  for (const c of spec.constructs) {
+    if (c.indicators.length && c.indicators.every((i) => names.has(i) && i !== c.name)) out.set(c.name, c.indicators)
+  }
+  return out
+}
+
+/** Model dengan hubungan dimensi -> HOC sebagai jalur, untuk keperluan tata letak saja. */
+function withHocLinks(spec: ModelSpec): ModelSpec {
+  const extra = [...higherOrder(spec)].flatMap(([h, dims]) => dims.map((d) => ({ from: d, to: h })))
+  return extra.length ? { ...spec, paths: [...spec.paths, ...extra] } : spec
+}
+
 /** Kedalaman setiap konstruk: panjang jalur terpanjang dari konstruk eksogen. */
-function depths(spec: ModelSpec): Map<string, number> {
+function depths(model: ModelSpec): Map<string, number> {
+  const spec = withHocLinks(model)
   const names = spec.constructs.map((c) => c.name)
   const depth = new Map<string, number>(names.map((n) => [n, 0]))
   // Relaksasi berulang; model berjalur siklus dibatasi jumlah putaran.
@@ -36,8 +53,9 @@ function depths(spec: ModelSpec): Map<string, number> {
 }
 
 /** Tata letak otomatis berlapis: eksogen di kiri, endogen ke kanan. */
-export function autoLayout(spec: ModelSpec, keep: Layout = {}): Layout {
-  const depth = depths(spec)
+export function autoLayout(model: ModelSpec, keep: Layout = {}): Layout {
+  const spec = withHocLinks(model)
+  const depth = depths(model)
   const columns = new Map<number, string[]>()
   for (const c of spec.constructs) {
     const d = depth.get(c.name) ?? 0
@@ -84,7 +102,8 @@ export function completeLayout(spec: ModelSpec, layout: Layout): Layout {
  * Sisi tempat indikator digambar: sisi yang paling jauh dari jalur ke konstruk lain.
  * Bila seri, eksogen di kiri, endogen akhir di kanan, perantara di atas.
  */
-export function indicatorSide(spec: ModelSpec, name: string, layout: Layout = {}): Side {
+export function indicatorSide(model: ModelSpec, name: string, layout: Layout = {}): Side {
+  const spec = withHocLinks(model)
   const hasIn = spec.paths.some((p) => p.to === name)
   const hasOut = spec.paths.some((p) => p.from === name)
   const preferred: Side = !hasIn ? 'left' : !hasOut ? 'right' : 'top'

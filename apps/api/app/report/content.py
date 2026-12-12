@@ -191,17 +191,37 @@ def _model(res: dict[str, Any]) -> list[Block]:
     for o in res["outer"]:
         by_construct.setdefault(o["construct"], []).append(o["indicator"])
     modes = {c["name"]: c["mode"] for c in res.get("model", {}).get("constructs", [])}
-    rows = [
-        [c, "Reflektif" if modes.get(c, "reflective") == "reflective" else "Formatif", ", ".join(i)]
-        for c, i in by_construct.items()
-    ]
+    hoc = {h["name"]: h for h in res.get("higher_order") or []}
+
+    def kind(c: str) -> str:
+        base = "Reflektif" if modes.get(c, "reflective") == "reflective" else "Formatif"
+        return f"Orde tinggi, {base.lower()}" if c in hoc else base
+
+    rows = [[c, kind(c), ", ".join(i)] for c, i in by_construct.items()]
     paths = [f"{p['from']} → {p['to']}" for p in res["paths"]]
-    return [
+    blocks: list[Block] = [
         Heading("2. Spesifikasi model"),
-        Table(["Konstruk", "Jenis", "Indikator"], rows, caption="Tabel 1. Konstruk dan indikator"),
-        Para("Jalur struktural (inner model) yang diuji:"),
-        Bullets(paths),
+        Table(
+            ["Konstruk", "Jenis", "Indikator / dimensi"],
+            rows,
+            caption="Tabel 1. Konstruk dan indikator",
+        ),
     ]
+    if hoc:
+        items = [f"{h} dibentuk oleh dimensi {_join(v['dimensions'])}" for h, v in hoc.items()]
+        blocks.append(
+            Para(
+                "Model memuat konstruk orde tinggi (higher-order construct): "
+                + "; ".join(items)
+                + ". Konstruk ini diestimasi dengan pendekatan dua tahap (Becker et al., 2012; "
+                "Sarstedt et al., 2019). Pada tahap 1 dimensi menggantikan konstruk orde tinggi "
+                "di model struktural; skor dimensi tahap 1 lalu menjadi indikator konstruk orde "
+                "tinggi pada tahap 2. Loading dan reliabilitas dimensi diambil dari tahap 1, "
+                "sedangkan konstruk orde tinggi dinilai dari loading/bobot dimensinya."
+            )
+        )
+    blocks += [Para("Jalur struktural (inner model) yang diuji:"), Bullets(paths)]
+    return blocks
 
 
 def _outer(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
@@ -1120,6 +1140,28 @@ def _formative(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
     return blocks
 
 
+def _mask_hoc_pairs(res: dict[str, Any]) -> dict[str, Any]:
+    """Kosongkan HTMT/Fornell-Larcker antara konstruk orde tinggi dan dimensinya sendiri.
+
+    Keduanya memang berkorelasi tinggi karena skor dimensi adalah indikator HOC; validitas
+    diskriminan HOC dinilai terhadap konstruk lain saja (Sarstedt et al., 2019).
+    """
+    pairs = {
+        frozenset((h["name"], d)) for h in res.get("higher_order") or [] for d in h["dimensions"]
+    }
+    if not pairs:
+        return res
+
+    def mask(m: dict[str, Any]) -> dict[str, Any]:
+        values = [
+            [None if frozenset((r, c)) in pairs else v for c, v in zip(m["cols"], row, strict=True)]
+            for r, row in zip(m["rows"], m["values"], strict=True)
+        ]
+        return {**m, "values": values}
+
+    return {**res, "htmt": mask(res["htmt"]), "fornell_larcker": mask(res["fornell_larcker"])}
+
+
 def _only_reflective(res: dict[str, Any]) -> dict[str, Any]:
     """Salinan hasil yang hanya memuat konstruk reflektif (untuk reliabilitas, HTMT, dll.)."""
     formative = set(res.get("formative") or []) | {i["name"] for i in res.get("interactions") or []}
@@ -1177,6 +1219,9 @@ def _closing() -> list[Block]:
             [
                 "Hair, J. F., Hult, G. T. M., Ringle, C. M., & Sarstedt, M. (2022). A Primer on "
                 "Partial Least Squares Structural Equation Modeling (PLS-SEM) (3rd ed.). Sage.",
+                "Becker, J.-M., Klein, K., & Wetzels, M. (2012). Hierarchical latent variable "
+                "models in PLS-SEM: Guidelines for using reflective-formative type models. Long "
+                "Range Planning, 45(5–6), 359–394.",
                 "Henseler, J., Ringle, C. M., & Sarstedt, M. (2015). A new criterion for assessing "
                 "discriminant validity in variance-based structural equation modeling. Journal of "
                 "the Academy of Marketing Science, 43(1), 115–135.",
@@ -1187,6 +1232,9 @@ def _closing() -> list[Block]:
                 "squares path modeling in international marketing. Advances in International "
                 "Marketing, 20, 277–319.",
                 "Kenny, D. A. (2018). Moderation. http://davidakenny.net/cm/moderation.htm",
+                "Sarstedt, M., Hair, J. F., Cheah, J.-H., Becker, J.-M., & Ringle, C. M. (2019). "
+                "How to specify, estimate, and validate higher-order constructs in PLS-SEM. "
+                "Australasian Marketing Journal, 27(3), 197–211.",
                 "Shmueli, G., Sarstedt, M., Hair, J. F., Cheah, J.-H., Ting, H., Vaithilingam, S., "
                 "& Ringle, C. M. (2019). Predictive model assessment in PLS-SEM: Guidelines for "
                 "using PLSpredict. European Journal of Marketing, 53(11), 2322–2347.",
@@ -1227,7 +1275,7 @@ def build_report(
     blocks += _model(res)
     if diagram_png:
         blocks.append(_figure(diagram_png, boot))
-    refl = _only_reflective(res)
+    refl = _only_reflective(_mask_hoc_pairs(res))
     if refl["constructs"]:
         blocks += _outer(refl, boot)
         blocks += _reliability(refl)

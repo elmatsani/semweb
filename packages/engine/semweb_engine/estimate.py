@@ -24,7 +24,7 @@ import pandas as pd
 
 from .data import MissingMethod, PreparedData, prepare_data
 from .errors import EstimationError
-from .model import ModelSpec
+from .model import ModelSpec, Path
 
 Weighting = Literal["path", "factor", "centroid"]
 
@@ -57,9 +57,13 @@ class _Structure:
     plans: list[tuple[str, int, int, list[int], list[int]]] = field(default_factory=list)
     # Model tahap pertama (tanpa interaksi) untuk metode dua tahap.
     first_stage: _Structure | None = None
+    # Rencana estimasi dua tahap konstruk orde tinggi.
+    hoc: _HOCPlan | None = None
 
     @classmethod
     def from_spec(cls, spec: ModelSpec) -> _Structure:
+        if spec.higher_order:
+            return cls._from_hoc_spec(spec)
         constructs = spec.construct_names
         blocks = spec.blocks
         indicators = [i for b in blocks for i in b.indicators]
@@ -110,6 +114,71 @@ class _Structure:
             first,
         )
 
+    @classmethod
+    def _from_hoc_spec(cls, spec: ModelSpec) -> _Structure:
+        """Struktur lengkap model dengan konstruk orde tinggi (HOC), metode dua tahap.
+
+        Baris indikator = indikator data (urutan ``spec.indicators``) lalu nama dimensi
+        (skor tahap 1 sebagai indikator HOC). Kolom konstruk = semua konstruk ``spec``.
+        """
+        dims = spec.dimensions
+        hocs = spec.higher_order
+        constructs = spec.construct_names
+        idx = {c: i for i, c in enumerate(constructs)}
+        data_items = spec.indicators
+        dim_names = [d for h in hocs for d in spec.construct(h).indicators]
+        indicators = data_items + dim_names
+        mask = np.zeros((len(indicators), len(constructs)))
+        for c in spec.constructs:
+            for i in c.indicators:
+                mask[indicators.index(i), idx[c.name]] = 1.0
+        inner = np.zeros((len(constructs), len(constructs)))
+        for p in spec.paths:
+            inner[idx[p.source], idx[p.target]] = 1.0
+        endo = [idx[c] for c in spec.endogenous]
+        ante = {j: [idx[a] for a in spec.antecedents(constructs[j])] for j in endo}
+        mode_b = {
+            j: [indicators.index(i) for i in c.indicators]
+            for j, c in enumerate(spec.constructs)
+            if c.mode == "formative"
+        }
+
+        # Tahap 1: HOC diganti dimensinya (anteseden HOC -> dimensi, dimensi -> hasil HOC).
+        paths1: list[Path] = []
+        for p in spec.paths:
+            src = spec.construct(p.source).indicators if p.source in hocs else (p.source,)
+            dst = spec.construct(p.target).indicators if p.target in hocs else (p.target,)
+            for a in src:
+                for b in dst:
+                    if Path(a, b) not in paths1:
+                        paths1.append(Path(a, b))
+        first_spec = ModelSpec([c for c in spec.constructs if c.name not in hocs], paths1)
+        # Tahap 2: dimensi diganti skornya; HOC diukur oleh skor dimensi.
+        second_spec = ModelSpec([c for c in spec.constructs if c.name not in dims], spec.paths)
+        first = cls.from_spec(first_spec)
+        second = cls.from_spec(second_spec)
+        aug = data_items + dim_names  # kolom matriks [data | skor dimensi]
+        plan = _HOCPlan(
+            first=first,
+            second=second,
+            first_cols=[aug.index(i) for i in first.base_indicators],
+            second_cols=[aug.index(i) for i in second.base_indicators],
+            dim_idx=[first.constructs.index(d) for d in dim_names],
+            from_first=[(idx[c], first.constructs.index(c)) for c in constructs if c in dims],
+            from_second=[(idx[c], second.constructs.index(c)) for c in second.constructs],
+            rows_first=[
+                (indicators.index(i), first.indicators.index(i))
+                for i in data_items
+                if i in first.indicators and spec_owner(spec, i) in dims
+            ],
+            rows_second=[
+                (indicators.index(i), second.indicators.index(i)) for i in second.indicators
+            ],
+        )
+        return cls(
+            constructs, indicators, mask, inner, endo, ante, mode_b, len(data_items), hoc=plan
+        )
+
     @property
     def base_indicators(self) -> list[str]:
         return self.indicators[: self.n_base]
@@ -131,6 +200,59 @@ class _Structure:
                 a, b = z[:, : len(iv_items)], z[:, len(iv_items) :]
                 extra.append((a[:, :, None] * b[:, None, :]).reshape(len(raw), -1))
         return np.hstack([raw, *extra])
+
+
+def spec_owner(spec: ModelSpec, indicator: str) -> str:
+    return next(c.name for c in spec.constructs if indicator in c.indicators)
+
+
+@dataclass
+class _HOCPlan:
+    """Pemetaan antara struktur lengkap dan struktur tahap 1/tahap 2 model HOC."""
+
+    first: _Structure
+    second: _Structure
+    first_cols: list[int]  # kolom data mentah untuk tahap 1
+    second_cols: list[int]  # kolom [data | skor dimensi] untuk tahap 2
+    dim_idx: list[int]  # indeks dimensi di tahap 1, urut seperti indikator HOC
+    from_first: list[tuple[int, int]]  # konstruk lengkap <- tahap 1 (dimensi)
+    from_second: list[tuple[int, int]]  # konstruk lengkap <- tahap 2
+    rows_first: list[tuple[int, int]]  # baris indikator lengkap <- tahap 1 (indikator dimensi)
+    rows_second: list[tuple[int, int]]  # baris indikator lengkap <- tahap 2
+
+
+def _estimate_hoc(raw: np.ndarray, st: _Structure, settings: PLSSettings) -> CoreResult:
+    h = st.hoc
+    assert h is not None
+    c1 = estimate_core(raw[:, h.first_cols], h.first, settings)
+    full = np.hstack([raw, c1.scores[:, h.dim_idx]])
+    c2 = estimate_core(full[:, h.second_cols], h.second, settings)
+    n, p, k = raw.shape[0], len(st.indicators), len(st.constructs)
+    w, lo = np.zeros((p, k)), np.zeros((p, k))
+    scores = np.zeros((n, k))
+    for stage, cons, rows in ((c1, h.from_first, h.rows_first), (c2, h.from_second, h.rows_second)):
+        for jf, js in cons:
+            scores[:, jf] = stage.scores[:, js]
+            for rf, rs in rows:
+                w[rf, jf] = stage.weights[rs, js]
+                lo[rf, jf] = stage.loadings[rs, js]
+    paths = np.zeros((k, k))
+    sec = dict(h.from_second)
+    for jf in sec:
+        for jf2 in sec:
+            paths[jf, jf2] = c2.paths[sec[jf], sec[jf2]]
+    r2 = np.array([c2.r2[h.second.endogenous.index(sec[j])] for j in st.endogenous])
+    return CoreResult(
+        w * st.outer_mask,
+        lo * st.outer_mask,
+        paths,
+        r2,
+        scores,
+        _standardize(full),
+        c2.iterations,
+        c1.converged and c2.converged,
+        max(c1.weight_diff, c2.weight_diff),
+    )
 
 
 @dataclass
@@ -201,6 +323,8 @@ def estimate_core(raw: np.ndarray, st: _Structure, settings: PLSSettings) -> Cor
     Kolom indikator interaksi (moderasi) dibuat di sini, sehingga bootstrap juga menghitung
     ulang tahap pertama/hasil kali indikator pada setiap resampel.
     """
+    if st.hoc is not None:
+        return _estimate_hoc(raw, st, settings)
     raw = st.augment(raw, settings)
     n = raw.shape[0]
     x = _standardize(raw)
@@ -483,6 +607,7 @@ class PLSResult:
             else:
                 paths = [q for q in self.spec.paths if q != p]
                 linked = {q.source for q in paths} | {q.target for q in paths}
+                linked |= {d for d, h in self.spec.dimensions.items() if h in linked}
                 # Seperti seminr: konstruk yang tidak lagi punya jalur ikut dikeluarkan.
                 reduced = ModelSpec(
                     [c for c in self.spec.constructs if c.name in linked],

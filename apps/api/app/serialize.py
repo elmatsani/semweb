@@ -77,6 +77,14 @@ def pls_result(r: PLSResult) -> dict[str, Any]:
         "paths": paths,
         "r_squared": r2,
         "formative": r.formative,
+        "higher_order": [
+            {
+                "name": h,
+                "dimensions": list(r.spec.construct(h).indicators),
+                "mode": r.spec.construct(h).mode,
+            }
+            for h in r.spec.higher_order
+        ],
         "interactions": [
             {"name": i.name, "iv": i.iv, "moderator": i.moderator, "method": i.method}
             for i in r.spec.interactions

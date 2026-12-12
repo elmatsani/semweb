@@ -19,6 +19,8 @@ export type ConstructData = {
   dropTarget?: boolean
   /** Konstruk interaksi (moderasi): digambar dengan garis putus-putus. */
   interaction?: boolean
+  /** Konstruk orde tinggi: digambar dengan garis ganda. */
+  higher?: boolean
 }
 export type IndicatorData = { label: string; warn?: boolean }
 export type ConstructNode = Node<ConstructData, 'construct'>
@@ -36,6 +38,7 @@ export function ConstructView({ id, data, selected }: NodeProps<ConstructNode>) 
     selected && 'selected',
     data.dropTarget && 'drop',
     data.interaction && 'interaction',
+    data.higher && 'higher',
   ].filter(Boolean)
   return (
     <div className={cls.join(' ')} title={data.readOnly ? undefined : t('diagram.constructTip')}>

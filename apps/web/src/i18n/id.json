@@ -60,7 +60,7 @@
   "model.from": "Dari",
   "model.to": "Ke",
   "model.addPath": "+ Tambah jalur",
-  "model.syntaxHint": "Gunakan =~ untuk konstruk reflektif (Konstruk =~ X1 + X2), <~ untuk konstruk formatif (Konstruk <~ X1 + X2), dan ~ untuk jalur (Tujuan ~ Prediktor1 + Prediktor2). Baris diawali # adalah komentar.",
+  "model.syntaxHint": "Gunakan =~ untuk konstruk reflektif (Konstruk =~ X1 + X2), <~ untuk konstruk formatif (Konstruk <~ X1 + X2), dan ~ untuk jalur (Tujuan ~ Prediktor1 + Prediktor2). Baris diawali # adalah komentar. Konstruk orde tinggi ditulis dengan dimensinya sebagai indikator, mis. Kualitas =~ Keandalan + Empati.",
   "model.applySyntax": "Terapkan sintaks",
   "model.valid": "Model valid dan siap dihitung.",
   "diagram.columns": "Kolom data",
@@ -238,5 +238,13 @@
   "res.mga.diff": "Beda",
   "res.mga.pPerm": "p permutasi",
   "res.mga.pParam": "p parametrik",
-  "res.mga.diagramTitle": "Diagram per kelompok"
+  "res.mga.diagramTitle": "Diagram per kelompok",
+  "diagram.hocName": "Orde_Tinggi",
+  "diagram.hocHint": "Konstruk orde tinggi: indikatornya adalah konstruk lain (dimensi). Diestimasi dengan metode dua tahap. Hapus dimensi lewat tanda × di atas.",
+  "diagram.dimensionOf": "Dimensi dari konstruk orde tinggi:",
+  "diagram.dimensionNone": "— tidak —",
+  "diagram.dimensionNew": "+ Konstruk orde tinggi baru",
+  "model.higherOrder": "Orde tinggi",
+  "model.dimensions": "Dimensi (untuk konstruk orde tinggi):",
+  "res.hocNote": "Konstruk orde tinggi (dua tahap): {items}. Nilai dimensi berasal dari tahap 1; nilai konstruk orde tinggi dihitung dari skor dimensinya sebagai indikator. HTMT dan Fornell-Larcker antara konstruk orde tinggi dan dimensinya sendiri tidak dinilai."
 }

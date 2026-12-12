@@ -75,7 +75,10 @@ def test_htmt(golden):
 
 def test_fornell_larcker(golden):
     fx, r = _run(golden)
-    _assert_close(r.fornell_larcker, _reflective(fx, ref_frame(fx["fornell_larcker"]), cols=True))
+    ref = _reflective(fx, ref_frame(fx["fornell_larcker"]), cols=True)
+    ours = r.fornell_larcker.reindex(index=ref.index, columns=ref.columns)
+    # Urutan konstruk bisa berbeda (model HOC), jadi bandingkan matriks yang disimetrikan.
+    _assert_close(ours.combine_first(ours.T), ref.combine_first(ref.T))
 
 
 def test_construct_scores(golden):

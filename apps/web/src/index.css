@@ -662,3 +662,13 @@ td.wrap {
   font-weight: 600;
   fill: #1f2937;
 }
+
+.construct-node.higher {
+  border: 4px double #1d4ed8;
+  background: #dbeafe;
+}
+
+.hoc-picker {
+  margin-top: 6px;
+  gap: 6px;
+}

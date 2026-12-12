@@ -36,7 +36,7 @@ from scipy import stats
 from .bootstrap import bootstrap
 from .data import PreparedData, prepare_data
 from .errors import DataError, EstimationError, ModelError
-from .estimate import PLSResult, PLSSettings, _standardize, _Structure, estimate, estimate_core
+from .estimate import PLSResult, PLSSettings, _Structure, estimate, estimate_core
 from .model import ModelSpec
 
 MIN_GROUP_SIZE = 10
@@ -233,7 +233,7 @@ def mga(
 
     st = pooled._st
     raw = prepared.frame[st.base_indicators].to_numpy(dtype=float)
-    x_pooled = _standardize(raw)
+    x_pooled = pooled.core.x  # termasuk skor dimensi HOC (tahap 1) bila ada
     scores_pooled = pooled.core.scores
     rng = np.random.default_rng(seed + 7919)
     perms = np.array([rng.permutation(in_a) for _ in range(n_perm)])

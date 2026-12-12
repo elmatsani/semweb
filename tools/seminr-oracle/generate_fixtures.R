@@ -56,7 +56,7 @@ make_fixture <- function(name, data, mm, sm, syntax, missing_value = NA, nboot =
     total_indirect_effects = mat_to_list(unclass(s$total_indirect_effects))
   )
 
-  data_vars <- unique(c(model$mmVariables))
+  data_vars <- unique(c(model$mmVariables, model$first_stage_model$mmVariables))
   data_vars <- data_vars[data_vars %in% names(data)]  # tanpa indikator buatan interaksi
   write.csv(data[, data_vars], file.path(out_dir, paste0(name, ".csv")),
             row.names = FALSE)
@@ -264,3 +264,39 @@ write_json(list(
 write.csv(mga_data[, c(unique(c(mga_model$mmVariables)), "kelompok")],
           file.path(out_dir, "mobi_mga.csv"), row.names = FALSE)
 cat("Fixture ditulis: mobi_mga\n")
+
+# 8. Konstruk orde tinggi (mobi), metode dua tahap: Image dan Expectation sebagai dimensi
+#    konstruk orde tinggi "Citra", Mode A (reflektif) dan Mode B (formatif).
+for (w in c("A", "B")) {
+  hoc_mm <- constructs(
+    composite("Image",        multi_items("IMAG", 1:5)),
+    composite("Expectation",  multi_items("CUEX", 1:3)),
+    higher_composite("Citra", c("Image", "Expectation"), method = two_stage,
+                     weights = if (w == "A") mode_A else mode_B),
+    composite("Quality",      multi_items("PERQ", 1:7)),
+    composite("Value",        multi_items("PERV", 1:2)),
+    composite("Satisfaction", multi_items("CUSA", 1:3)),
+    composite("Loyalty",      multi_items("CUSL", 1:3))
+  )
+  hoc_sm <- relationships(
+    paths(from = "Citra",        to = c("Quality", "Value", "Satisfaction")),
+    paths(from = "Quality",      to = c("Value", "Satisfaction")),
+    paths(from = "Value",        to = "Satisfaction"),
+    paths(from = "Satisfaction", to = "Loyalty")
+  )
+  hoc_syntax <- paste(
+    "Image =~ IMAG1 + IMAG2 + IMAG3 + IMAG4 + IMAG5",
+    "Expectation =~ CUEX1 + CUEX2 + CUEX3",
+    paste("Citra", if (w == "A") "=~" else "<~", "Image + Expectation"),
+    "Quality =~ PERQ1 + PERQ2 + PERQ3 + PERQ4 + PERQ5 + PERQ6 + PERQ7",
+    "Value =~ PERV1 + PERV2",
+    "Satisfaction =~ CUSA1 + CUSA2 + CUSA3",
+    "Loyalty =~ CUSL1 + CUSL2 + CUSL3",
+    "Quality ~ Citra",
+    "Value ~ Citra + Quality",
+    "Satisfaction ~ Citra + Quality + Value",
+    "Loyalty ~ Satisfaction",
+    sep = "\n"
+  )
+  make_fixture(paste0("mobi_hoc_mode_", tolower(w)), mobi, hoc_mm, hoc_sm, hoc_syntax)
+}
