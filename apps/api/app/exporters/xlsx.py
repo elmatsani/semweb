@@ -16,6 +16,7 @@ NUM_FMT = "0.000"
 P_FMT = "0.000"
 HEADER_FILL = PatternFill("solid", fgColor="DCE6F1")
 BOLD = Font(bold=True)
+FIT_LABELS = {"srmr": "SRMR", "d_uls": "d_ULS", "d_g": "d_G", "chi2": "Chi²", "nfi": "NFI"}
 SKEW_NOTE = (
     "Skewness dan excess kurtosis antara -1 dan +1 menunjukkan distribusi mendekati normal; "
     "PLS-SEM tidak mensyaratkan normalitas."
@@ -182,6 +183,18 @@ def build_workbook(record: dict[str, Any]) -> bytes:
     ws = wb.create_sheet("Cross loading")
     h, rows = _matrix_rows(res["cross_loadings"])
     _table(ws, "Cross loading", h, rows)
+
+    fit = res.get("model_fit")
+    if fit:
+        ws = wb.create_sheet("Model fit")
+        _table(
+            ws,
+            "Kecocokan model (model fit)",
+            ["Ukuran", "Model jenuh (saturated)", "Model estimasi (estimated)"],
+            [[FIT_LABELS[m["measure"]], m["saturated"], m["estimated"]] for m in fit["measures"]],
+            "SRMR < 0,08 dan NFI > 0,90 menandakan kecocokan baik (Henseler et al., 2016). "
+            "Dihitung seperti cSEM; d_G memakai logaritma natural.",
+        )
 
     ws = wb.create_sheet("Korelasi konstruk")
     h, rows = _matrix_rows(res["construct_correlations"])

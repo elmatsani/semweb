@@ -8,7 +8,7 @@ import { IPMATab } from './IPMATab'
 import { MGATab } from './MGATab'
 import { ModerationTab } from './ModerationTab'
 import { PredictTab } from './PredictTab'
-import { DescriptivesTab, ScoresTab } from './DataTabs'
+import { DescriptivesTab, ModelFitTab, ScoresTab } from './DataTabs'
 import { Messages } from '../../components/Messages'
 import { StepHeading } from '../../components/StepHeading'
 import { t } from '../../i18n'
@@ -16,7 +16,7 @@ import { ModelDiagram, type DiagramValues } from '../model/diagram/ModelDiagram'
 import { pathKey, type Layout } from '../model/diagram/layout'
 import type { Matrix, ModelSpec } from '../../api/types'
 
-type Tab = 'diagram' | 'desc' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'corr' | 'scores' | 'inner' | 'moderation' | 'mediation' | 'predict' | 'ipma' | 'mga' | 'boot'
+type Tab = 'diagram' | 'desc' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'corr' | 'scores' | 'inner' | 'fit' | 'moderation' | 'mediation' | 'predict' | 'ipma' | 'mga' | 'boot'
 
 const cls = (bad: boolean) => (bad ? 'bad' : undefined)
 const below = (v: number | null | undefined, min: number) => v !== null && v !== undefined && v < min
@@ -67,6 +67,7 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
     'corr',
     ...(r.scores ? (['scores'] as Tab[]) : []),
     'inner',
+    ...(r.model_fit ? (['fit'] as Tab[]) : []),
     ...((r.simple_slopes?.length ?? 0) > 0 ? (['moderation'] as Tab[]) : []),
     ...((r.indirect_effects?.length ?? 0) > 0 ? (['mediation'] as Tab[]) : []),
     ...((r.interactions?.length ?? 0) === 0 && (r.higher_order?.length ?? 0) === 0 && !r.settings?.consistent
@@ -264,6 +265,8 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis }: Props) {
       )}
 
       {tab === 'scores' && r.scores && <ScoresTab scores={r.scores} />}
+
+      {tab === 'fit' && r.model_fit && <ModelFitTab fit={r.model_fit} />}
 
       {tab === 'inner' && (
         <>

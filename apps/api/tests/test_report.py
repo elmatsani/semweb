@@ -41,7 +41,8 @@ def test_docx_report_with_bootstrap(client, dataset_id, mobi_syntax):
     assert "bootstrapping dengan 50 resampel" in text
     # Tabel: konstruk, deskriptif, loading, reliabilitas, HTMT, Fornell-Larcker, cross loading,
     # jalur, R², korelasi variabel laten, VIF inner model, mediasi, efek total
-    assert len(doc.tables) == 13
+    assert len(doc.tables) == 14  # + model fit
+    assert "Kecocokan model (model fit)" in text
     desc = doc.tables[1]
     assert desc.rows[0].cells[-1].text == "Kurtosis"
     assert [row.cells[0].text for row in desc.rows[1:4]] == ["IMAG1", "IMAG2", "IMAG3"]
@@ -53,7 +54,7 @@ def test_docx_report_with_bootstrap(client, dataset_id, mobi_syntax):
     assert corr.rows[1].cells[1].text == "1,000"
     paths = doc.tables[7]
     assert "Analisis mediasi" in text
-    med = doc.tables[11]
+    med = doc.tables[12]
     assert med.rows[0].cells[-1].text == "Jenis mediasi"
     assert any(row.cells[0].text == "Image → Satisfaction → Loyalty" for row in med.rows)
     assert paths.rows[0].cells[-1].text == "Kesimpulan"
@@ -241,6 +242,7 @@ def test_moderation_api_report_and_xlsx(client):
     assert sl["target"] == "Satisfaction" and sl["slope_high"] != sl["slope_low"]
     assert all(o["construct"] != "Image*Expectation" for o in res["outer"])
     assert any(p["from"] == "Image*Expectation" for p in body["bootstrap"]["paths"])
+    assert res["model_fit"] is None  # model fit belum untuk moderasi
 
     d = client.get(f"/api/analyses/{body['id']}/report.docx")
     doc = Document(io.BytesIO(d.content))

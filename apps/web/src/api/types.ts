@@ -68,6 +68,8 @@ export type PLSResult = {
   descriptives?: Descriptive[]
   /** Skor variabel laten terstandardisasi, satu baris per observasi. */
   scores?: Scores
+  /** Kecocokan model; null bila belum didukung (moderasi/orde tinggi). */
+  model_fit?: ModelFit | null
   paths: { from: string; to: string; coefficient: number }[]
   r_squared: { construct: string; r2: number; r2_adj: number }[]
   formative?: string[]
@@ -298,3 +300,8 @@ export type Descriptive = {
 }
 
 export type Scores = { cols: string[]; values: (number | null)[][] }
+
+export type ModelFit = {
+  measures: { measure: 'srmr' | 'd_uls' | 'd_g' | 'chi2' | 'nfi'; saturated: number | null; estimated: number | null }[]
+  warnings: string[]
+}

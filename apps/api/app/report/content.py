@@ -721,6 +721,79 @@ def _f2_and_vif(res: dict[str, Any]) -> list[Block]:
     return blocks
 
 
+SRMR_MAX = 0.08
+NFI_MIN = 0.90
+
+
+def _model_fit(res: dict[str, Any]) -> list[Block]:
+    fit = res.get("model_fit")
+    if not fit:
+        return []
+    labels = {"srmr": "SRMR", "d_uls": "d_ULS", "d_g": "d_G", "chi2": "Chi²", "nfi": "NFI"}
+    m = {x["measure"]: x for x in fit["measures"]}
+    rows = [
+        [labels[x["measure"]], num(x["saturated"]), num(x["estimated"])] for x in fit["measures"]
+    ]
+    flagged: set[tuple[int, int]] = set()
+    for i, x in enumerate(fit["measures"]):
+        for j, key in ((1, "saturated"), (2, "estimated")):
+            v = x[key]
+            if v is None:
+                continue
+            if (x["measure"] == "srmr" and v >= SRMR_MAX) or (
+                x["measure"] == "nfi" and v < NFI_MIN
+            ):
+                flagged.add((i, j))
+    blocks: list[Block] = [
+        Heading("4.9 Kecocokan model (model fit)", 2),
+        Table(
+            ["Ukuran", "Model jenuh (saturated)", "Model estimasi (estimated)"],
+            rows,
+            caption="Kecocokan model",
+            note="Kriteria: SRMR < 0,08; NFI > 0,90. d_ULS dan d_G dipakai untuk "
+            "membandingkan model (makin kecil makin baik). Sel bertanda * di luar kriteria.",
+            flagged=flagged,
+            col_weights=[1.4, 1, 1],
+        ),
+    ]
+    srmr = m["srmr"]["estimated"]
+    sat = m["srmr"]["saturated"]
+    nfi = m["nfi"]["estimated"]
+    if srmr is not None:
+        if srmr < SRMR_MAX:
+            text = (
+                f"SRMR model estimasi sebesar {num(srmr)} berada di bawah 0,08, sehingga "
+                "kecocokan model tergolong baik (Henseler et al., 2016)."
+            )
+        else:
+            text = (
+                f"SRMR model estimasi sebesar {num(srmr)} berada di atas 0,08"
+                + (
+                    f", sedangkan SRMR model jenuh {num(sat)} di bawah 0,08. Artinya model "
+                    "pengukuran sudah cocok, tetapi ada hubungan antarkonstruk yang tidak "
+                    "dimodelkan; pertimbangkan jalur yang mungkin terlewat"
+                    if sat is not None and sat < SRMR_MAX
+                    else ", sehingga kecocokan model belum memenuhi kriteria"
+                )
+                + "."
+            )
+        if nfi is not None:
+            text += (
+                f" NFI sebesar {num(nfi)}"
+                + (" memenuhi" if nfi >= NFI_MIN else " belum memenuhi")
+                + " batas 0,90."
+            )
+        blocks.append(Para(text))
+    blocks.append(
+        Para(
+            "Catatan: PLS-SEM terutama ditujukan untuk prediksi, sehingga ukuran kecocokan "
+            "model sebaiknya dibaca sebagai pelengkap, bukan syarat utama (Hair et al., 2022).",
+            italic=True,
+        )
+    )
+    return blocks
+
+
 def _route(names: list[str]) -> str:
     return " → ".join(names)
 
@@ -1447,6 +1520,9 @@ def _closing() -> list[Block]:
                 "Henseler, J., Ringle, C. M., & Sarstedt, M. (2016). Testing measurement "
                 "invariance of composites using partial least squares. International Marketing "
                 "Review, 33(3), 405–431.",
+                "Henseler, J., Hubona, G., & Ray, P. A. (2016). Using PLS path modeling in new "
+                "technology research: Updated guidelines. Industrial Management & Data Systems, "
+                "116(1), 2–20.",
                 "Henseler, J., Ringle, C. M., & Sinkovics, R. R. (2009). The use of partial least "
                 "squares path modeling in international marketing. Advances in International "
                 "Marketing, 20, 277–319.",
@@ -1510,6 +1586,7 @@ def build_report(
         blocks += _formative(res, boot)
     blocks += _inner(res, boot)
     blocks += _f2_and_vif(res)
+    blocks += _model_fit(res)
     blocks += _moderation(res, boot, slope_pngs)
     blocks += _mediation(res, boot)
     blocks += _prediction(record.get("predict"))

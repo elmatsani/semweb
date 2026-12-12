@@ -41,6 +41,8 @@ semweb/
   (`Kualitas =~ Keandalan + Empati`, atau `<~` untuk HOC formatif).
 - Consistent PLS (`PLSSettings(consistent=True)`), sama dengan `seminr::PLSc`, termasuk koreksi
   HOC (van Riel et al., 2017); ikut dihitung di bootstrap dan MGA.
+- Model fit (`model_fit(result)`): SRMR, d_ULS, d_G, Chi², dan NFI untuk model jenuh dan
+  model estimasi, dihitung seperti `cSEM` (d_G memakai logaritma natural seperti SmartPLS).
 - IPMA (`ipma(result, target, scale_min, scale_max)`) seperti Ringle & Sarstedt (2016):
   kepentingan = efek total tak terstandar pada skor 0-100, performa = rata-rata skor 0-100.
 
@@ -77,6 +79,13 @@ Membuat ulang fixture (perlu R, seminr, jsonlite):
 
 ```bash
 Rscript tools/seminr-oracle/generate_fixtures.R packages/engine/tests/fixtures
+```
+
+Model fit tidak ada di seminr, sehingga acuannya paket R [cSEM](https://github.com/FloSchuberth/cSEM)
+(selisih teramati di bawah 1e-12):
+
+```bash
+Rscript tools/csem-oracle/generate_fit_fixtures.R packages/engine/tests/fixtures
 ```
 
 Dataset di `tests/fixtures/` berasal dari paket seminr dan hanya dipakai untuk pengujian.

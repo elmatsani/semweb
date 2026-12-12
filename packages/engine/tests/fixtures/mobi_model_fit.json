@@ -1,0 +1,121 @@
+{
+  "cSEM_version": "0.7.1",
+  "cases": {
+    "reflective": {
+      "syntax": "Image =~ IMAG1 + IMAG2 + IMAG3 + IMAG4 + IMAG5\nExpectation =~ CUEX1 + CUEX2 + CUEX3\nQuality =~ PERQ1 + PERQ2 + PERQ3 + PERQ4 + PERQ5 + PERQ6 + PERQ7\nValue =~ PERV1 + PERV2\nSatisfaction =~ CUSA1 + CUSA2 + CUSA3\nComplaints =~ CUSCO\nLoyalty =~ CUSL1 + CUSL2 + CUSL3\nExpectation ~ Image\nQuality ~ Expectation\nValue ~ Expectation + Quality\nSatisfaction ~ Image + Expectation + Quality + Value\nComplaints ~ Satisfaction\nLoyalty ~ Image + Satisfaction + Complaints\n",
+      "consistent": false,
+      "saturated": {
+        "srmr": 0.0751322135298643,
+        "d_uls": 1.69345485296914,
+        "d_g_log10": 0.648675512334951,
+        "chi2": 918.072967507788,
+        "d_ml": 3.68704003015176
+      },
+      "estimated": {
+        "srmr": 0.132786443291481,
+        "d_uls": 5.28967185660053,
+        "d_g_log10": 0.853151700229399,
+        "chi2": 1087.03403540455,
+        "d_ml": 4.36559853576125
+      },
+      "nfi_estimated": 0.634498859039742,
+      "path_coef": [
+        [0, 0, 0, 0, 0, 0, 0],
+        [0.504913933625116, 0, 0, 0, 0, 0, 0],
+        [0, 0.556748962357094, 0, 0, 0, 0, 0],
+        [0, 0.0499883925448839, 0.558304379465786, 0, 0, 0, 0],
+        [0.178739500129876, 0.0625228695428348, 0.512023940031375, 0.194765104188516, 0, 0, 0],
+        [0, 0, 0, 0, 0.528066246253632, 0, 0],
+        [0.195755333106311, 0, 0, 0, 0.485477623607023, 0.0669260690356506, 0]
+      ],
+      "n": 250
+    },
+    "reflective_plsc": {
+      "syntax": "Image =~ IMAG1 + IMAG2 + IMAG3 + IMAG4 + IMAG5\nExpectation =~ CUEX1 + CUEX2 + CUEX3\nQuality =~ PERQ1 + PERQ2 + PERQ3 + PERQ4 + PERQ5 + PERQ6 + PERQ7\nValue =~ PERV1 + PERV2\nSatisfaction =~ CUSA1 + CUSA2 + CUSA3\nComplaints =~ CUSCO\nLoyalty =~ CUSL1 + CUSL2 + CUSL3\nExpectation ~ Image\nQuality ~ Expectation\nValue ~ Expectation + Quality\nSatisfaction ~ Image + Expectation + Quality + Value\nComplaints ~ Satisfaction\nLoyalty ~ Image + Satisfaction + Complaints\n",
+      "consistent": true,
+      "saturated": {
+        "srmr": 0.0572592785954885,
+        "d_uls": 0.983587495582729,
+        "d_g_log10": 0.450890446902094,
+        "chi2": 570.05920413164,
+        "d_ml": 2.28939439410297
+      },
+      "estimated": {
+        "srmr": 0.0692378157740451,
+        "d_uls": 1.43816253994818,
+        "d_g_log10": 0.514072862950848,
+        "chi2": 637.058468899531,
+        "d_ml": 2.55846774658446
+      },
+      "nfi_estimated": 0.785797325881781,
+      "path_coef": [
+        [0, 0, 0, 0, 0, 0, 0],
+        [0.863293224294212, 0, 0, 0, 0, 0, 0],
+        [0, 0.871015662332387, 0, 0, 0, 0, 0],
+        [0, -0.0542254590137492, 0.721338680997077, 0, 0, 0, 0],
+        [0.149912929063409, 0.0267459798740838, 0.669320353785353, 0.178265758929754, 0, 0, 0],
+        [0, 0, 0, 0, 0.594459063603107, 0, 0],
+        [-0.0909719788834465, 0, 0, 0, 0.961520130434172, -0.0392251229806869, 0]
+      ],
+      "n": 250
+    },
+    "image_formative": {
+      "syntax": "Image <~ IMAG1 + IMAG2 + IMAG3 + IMAG4 + IMAG5\nExpectation =~ CUEX1 + CUEX2 + CUEX3\nQuality =~ PERQ1 + PERQ2 + PERQ3 + PERQ4 + PERQ5 + PERQ6 + PERQ7\nValue =~ PERV1 + PERV2\nSatisfaction =~ CUSA1 + CUSA2 + CUSA3\nComplaints =~ CUSCO\nLoyalty =~ CUSL1 + CUSL2 + CUSL3\nExpectation ~ Image\nQuality ~ Expectation\nValue ~ Expectation + Quality\nSatisfaction ~ Image + Expectation + Quality + Value\nComplaints ~ Satisfaction\nLoyalty ~ Image + Satisfaction + Complaints\n",
+      "consistent": false,
+      "saturated": {
+        "srmr": 0.0705849522060559,
+        "d_uls": 1.49467064337936,
+        "d_g_log10": 0.617357215834467,
+        "chi2": 854.3701514963,
+        "d_ml": 3.43120542769598
+      },
+      "estimated": {
+        "srmr": 0.130543439590926,
+        "d_uls": 5.11247688606893,
+        "d_g_log10": 0.819679116143874,
+        "chi2": 1028.58606990815,
+        "d_ml": 4.13086775063512
+      },
+      "nfi_estimated": 0.654151231808173,
+      "path_coef": [
+        [0, 0, 0, 0, 0, 0, 0],
+        [0.50483919950022, 0, 0, 0, 0, 0, 0],
+        [0, 0.556753944855362, 0, 0, 0, 0, 0],
+        [0, 0.0499897423356864, 0.558301725487406, 0, 0, 0, 0],
+        [0.183926534844995, 0.062112465574534, 0.506530139713166, 0.197350284646534, 0, 0, 0],
+        [0, 0, 0, 0, 0.528045485765726, 0, 0],
+        [0.209517682433393, 0, 0, 0, 0.476523993161974, 0.0650063229206994, 0]
+      ],
+      "n": 250
+    },
+    "image_formative_plsc": {
+      "syntax": "Image <~ IMAG1 + IMAG2 + IMAG3 + IMAG4 + IMAG5\nExpectation =~ CUEX1 + CUEX2 + CUEX3\nQuality =~ PERQ1 + PERQ2 + PERQ3 + PERQ4 + PERQ5 + PERQ6 + PERQ7\nValue =~ PERV1 + PERV2\nSatisfaction =~ CUSA1 + CUSA2 + CUSA3\nComplaints =~ CUSCO\nLoyalty =~ CUSL1 + CUSL2 + CUSL3\nExpectation ~ Image\nQuality ~ Expectation\nValue ~ Expectation + Quality\nSatisfaction ~ Image + Expectation + Quality + Value\nComplaints ~ Satisfaction\nLoyalty ~ Image + Satisfaction + Complaints\n",
+      "consistent": true,
+      "saturated": {
+        "srmr": 0.0561361149010983,
+        "d_uls": 0.945379018856793,
+        "d_g_log10": 0.443633732943368,
+        "chi2": 553.530011774966,
+        "d_ml": 2.22301209548179
+      },
+      "estimated": {
+        "srmr": 0.0689007957645833,
+        "d_uls": 1.42419589709784,
+        "d_g_log10": 0.504393537692686,
+        "chi2": 619.148183555312,
+        "d_ml": 2.48653888978037
+      },
+      "nfi_estimated": 0.791819427780182,
+      "path_coef": [
+        [0, 0, 0, 0, 0, 0, 0],
+        [0.74287992831998, 0, 0, 0, 0, 0, 0],
+        [0, 0.871248607496724, 0, 0, 0, 0, 0],
+        [0, -0.0543272341226247, 0.721438144929057, 0, 0, 0, 0],
+        [0.0521005980013832, 0.0528646729710721, 0.740461496677688, 0.183129138964033, 0, 0, 0],
+        [0, 0, 0, 0, 0.594453216312487, 0, 0],
+        [-0.016992044896005, 0, 0, 0, 0.894240223037355, -0.0411381378988611, 0]
+      ],
+      "n": 250
+    }
+  }
+}
