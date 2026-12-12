@@ -79,21 +79,16 @@ class MGARequest(BaseModel):
     seed: int = Field(default=1, ge=0)
 
 
-# ---------- Laporan Model (format OR TKPEKM) ----------
+# ---------- Laporan Lengkap (analisis berbantuan AI) ----------
 
 _TEXT = 60_000
-
-
-class TeamMember(BaseModel):
-    role: str = Field(default="", max_length=100)
-    name: str = Field(default="", max_length=200)
-    affiliation: str = Field(default="", max_length=300)
+_INFO = 20_000
 
 
 class ConstructInfo(BaseModel):
     code: str = Field(max_length=100)
     name: str = Field(default="", max_length=300)
-    layer: str = Field(default="", max_length=200)
+    definition: str = Field(default="", max_length=2000)
 
 
 class HypothesisInfo(BaseModel):
@@ -105,25 +100,26 @@ class HypothesisInfo(BaseModel):
     sign: Literal["positif", "negatif"] = "positif"
 
 
-class ModelReportInfo(BaseModel):
-    """Isian pengguna untuk Laporan Model: identitas, nama konstruk, hipotesis, dan narasi."""
+class ReportInfo(BaseModel):
+    """Informasi penelitian (diisi saat unggah data) dan teks bagian Laporan Lengkap."""
 
     title: str = Field(default="", max_length=500)
-    program: str = Field(default="", max_length=500)
-    organization: str = Field(default="", max_length=500)
-    institution: str = Field(default="", max_length=300)
+    authors: str = Field(default="", max_length=1000)
+    institution: str = Field(default="", max_length=500)
     year: str = Field(default="", max_length=20)
-    city: str = Field(default="", max_length=100)
-    date: str = Field(default="", max_length=100)
-    team: list[TeamMember] = Field(default_factory=list, max_length=30)
+    background: str = Field(default="", max_length=_INFO)
+    objectives: str = Field(default="", max_length=_INFO)
+    data_description: str = Field(default="", max_length=_INFO)
+    indicator_labels: str = Field(default="", max_length=_INFO)
+    ai_notes: str = Field(default="", max_length=5000)
+    references: str = Field(default="", max_length=_INFO)
     constructs: list[ConstructInfo] = Field(default_factory=list, max_length=200)
     hypotheses: list[HypothesisInfo] = Field(default_factory=list, max_length=300)
     sections: dict[str, str] = Field(default_factory=dict)
-    include_appendix: bool = True
 
     @model_validator(mode="after")
-    def _check_sections(self) -> ModelReportInfo:
-        from .report.model_report import SECTION_KEYS
+    def _check_sections(self) -> ReportInfo:
+        from .report.full_report import SECTION_KEYS
 
         unknown = sorted(set(self.sections) - SECTION_KEYS)
         if unknown:

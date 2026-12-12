@@ -1636,7 +1636,30 @@ button.danger:hover:not(:disabled) {
   border-color: #912018;
 }
 
-/* Laporan Model: bagian narasi yang bisa dibuka-tutup */
+/* Informasi penelitian (langkah data) */
+.research-info {
+  margin-top: 1rem;
+}
+
+.research-info summary {
+  cursor: pointer;
+  padding: 0.3rem 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin: 0.8rem 0;
+}
+
+.stack textarea {
+  width: 100%;
+  font-family: inherit;
+  font-weight: 400;
+}
+
+/* Laporan Lengkap: bagian teks yang bisa dibuka-tutup */
 .report-section {
   margin: 0.2rem 0;
 }

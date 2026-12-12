@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, SESSION_EXPIRED, type AuthStatus } from './api/client'
-import type { Analysis, AnalysisSettings, Dataset, ModelReportInfo, ModelSpec, ProjectState } from './api/types'
-import { emptyReportInfo } from './features/results/reportInfo'
+import type { Analysis, AnalysisSettings, Dataset, ModelSpec, ReportInfo, ProjectState } from './api/types'
+import { emptyReportInfo, reportInfoFrom } from './features/report/reportInfo'
 import { AnalysisStep } from './features/analysis/AnalysisStep'
 import { DataStep } from './features/data/DataStep'
 import { ModelStep } from './features/model/ModelStep'
@@ -45,7 +45,7 @@ export default function App() {
   const [view, setView] = useState<View>('work')
   const [settings, setSettings] = useState<AnalysisSettings>(defaultSettings)
   const [boot, setBoot] = useState({ nBoot: 500, seed: 1 })
-  const [reportInfo, setReportInfo] = useState<ModelReportInfo>(emptyReportInfo)
+  const [reportInfo, setReportInfo] = useState<ReportInfo>(emptyReportInfo)
   const [project, setProject] = useState<{ id: string; name: string } | null>(null)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const [projectWarnings, setProjectWarnings] = useState<string[]>([])
@@ -61,7 +61,7 @@ export default function App() {
       settings,
       n_boot: boot.nBoot,
       seed: boot.seed,
-      model_report: reportInfo,
+      report_info: reportInfo,
     }),
     [dataset, analysis, spec, layout, settings, boot, reportInfo],
   )
@@ -100,7 +100,7 @@ export default function App() {
       settings: { ...defaultSettings, ...st.settings },
       n_boot: st.n_boot ?? 500,
       seed: st.seed ?? 1,
-      model_report: { ...emptyReportInfo, ...st.model_report },
+      report_info: reportInfoFrom(st),
     }
     lastSaved.current = JSON.stringify(next)
     setDataset(ds)
@@ -110,7 +110,7 @@ export default function App() {
     setLayout(next.layout as Layout)
     setSettings(next.settings)
     setBoot({ nBoot: next.n_boot, seed: next.seed })
-    setReportInfo(next.model_report ?? emptyReportInfo)
+    setReportInfo(next.report_info ?? emptyReportInfo)
     setProject({ id: p.id, name: p.name })
     setSaveStatus('idle')
     setProjectWarnings(warnings)
@@ -303,7 +303,7 @@ export default function App() {
             }}
           />
           <Messages kind="warning" items={projectWarnings} />
-          <DataStep dataset={dataset} onChange={changeDataset} />
+          <DataStep dataset={dataset} onChange={changeDataset} info={reportInfo} onInfo={setReportInfo} />
           <ModelStep
             columns={columns}
             datasetId={dataset?.id ?? null}

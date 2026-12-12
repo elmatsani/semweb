@@ -8,16 +8,16 @@ import { IPMATab } from './IPMATab'
 import { MGATab } from './MGATab'
 import { ModerationTab } from './ModerationTab'
 import { PredictTab } from './PredictTab'
-import { ModelReportTab } from './ModelReportTab'
+import { FullReportTab } from '../report/FullReportTab'
 import { BootExtras, DescriptivesTab, ModelFitTab, ScoresTab } from './DataTabs'
 import { Messages } from '../../components/Messages'
 import { StepHeading } from '../../components/StepHeading'
 import { t } from '../../i18n'
 import { ModelDiagram, type DiagramValues } from '../model/diagram/ModelDiagram'
 import { pathKey, type Layout } from '../model/diagram/layout'
-import type { Matrix, ModelReportInfo, ModelSpec } from '../../api/types'
+import type { Matrix, ModelSpec, ReportInfo } from '../../api/types'
 
-type Tab = 'modelReport' | 'diagram' | 'desc' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'corr' | 'scores' | 'inner' | 'fit' | 'moderation' | 'mediation' | 'predict' | 'ipma' | 'mga' | 'boot'
+type Tab = 'fullReport' | 'diagram' | 'desc' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'corr' | 'scores' | 'inner' | 'fit' | 'moderation' | 'mediation' | 'predict' | 'ipma' | 'mga' | 'boot'
 
 const cls = (bad: boolean) => (bad ? 'bad' : undefined)
 const below = (v: number | null | undefined, min: number) => v !== null && v !== undefined && v < min
@@ -37,8 +37,8 @@ type Props = {
   layout: Layout
   onLayout: (l: Layout) => void
   onAnalysis: (a: Analysis) => void
-  reportInfo: ModelReportInfo
-  onReportInfo: (i: ModelReportInfo) => void
+  reportInfo: ReportInfo
+  onReportInfo: (i: ReportInfo) => void
 }
 
 export function ResultsView({ analysis, layout, onLayout, onAnalysis, reportInfo, onReportInfo }: Props) {
@@ -80,7 +80,7 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis, reportInfo
     ...((r.interactions?.length ?? 0) === 0 && (r.higher_order?.length ?? 0) === 0 ? (['ipma'] as Tab[]) : []),
     ...((r.interactions?.length ?? 0) === 0 ? (['mga'] as Tab[]) : []),
     ...(b ? (['boot'] as Tab[]) : []),
-    'modelReport',
+    'fullReport',
   ]
   const formative = useMemo(() => new Set(r.formative ?? []), [r])
   // Konstruk interaksi (moderasi) tidak dinilai reliabilitas/validitas diskriminannya.
@@ -359,8 +359,8 @@ export function ResultsView({ analysis, layout, onLayout, onAnalysis, reportInfo
 
       {tab === 'mediation' && <MediationTab result={r} boot={b} />}
 
-      {tab === 'modelReport' && (
-        <ModelReportTab analysis={analysis} layout={layout} info={reportInfo} onInfo={onReportInfo} />
+      {tab === 'fullReport' && (
+        <FullReportTab analysis={analysis} layout={layout} info={reportInfo} onInfo={onReportInfo} />
       )}
 
       {tab === 'predict' && <PredictTab analysis={analysis} onAnalysis={onAnalysis} />}

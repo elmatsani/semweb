@@ -1,8 +1,9 @@
-"""Draf narasi Laporan Model oleh AI (Claude API atau OpenAI API).
+"""Analisis AI untuk Laporan Lengkap SEM-PLS (Claude API atau OpenAI API).
 
-Yang dikirim ke AI hanya ringkasan hasil statistik (koefisien, p, R², kualitas pengukuran,
-IPMA) beserta isian pengguna (identitas, nama konstruk, hipotesis, dan teks bagian lain).
-Data mentah responden tidak pernah dikirim. Draf selalu perlu diperiksa peneliti.
+Yang dikirim ke AI hanya hasil statistik agregat dari laporan SEMWEB (statistik deskriptif per
+indikator, loading, reliabilitas, koefisien, p, R², dan seterusnya) beserta informasi
+penelitian yang diisi pengguna. Data mentah responden tidak pernah dikirim. Hasil AI selalu
+perlu diperiksa peneliti.
 """
 
 from __future__ import annotations
@@ -15,43 +16,37 @@ import anthropic
 
 from .config import settings
 from .errors import ApiError
-from .report.content import Block, Bullets, Heading, Numbered, Para, Table
-from .report.model_report import (
-    SECTIONS,
-    _hypothesis_list,
-    _hypothesis_table,
-    _ipma_summary,
-    _measurement,
-    _mediation_summary,
-    _pooled_r2,
-    _r2_q2,
-    _within_note,
-)
+from .report.content import Block, Bullets, Figure, Heading, Numbered, Para, Table
+from .report.full_report import SECTIONS, sections_for, statistics_blocks, within_note
 
 log = logging.getLogger(__name__)
 
 _SECTIONS = {s.key: s for s in SECTIONS}
-_slots = threading.BoundedSemaphore(4)
+_slots = threading.BoundedSemaphore(6)
 _client: anthropic.Anthropic | None = None
 _openai_client = None
 
-SYSTEM = """Anda membantu peneliti BRIN menyusun Laporan Model berformat Panduan OR TKPEKM \
-(Organisasi Riset Tata Kelola Pemerintahan, Ekonomi, dan Kesejahteraan Masyarakat). \
-Model dalam laporan diuji dengan PLS-SEM di aplikasi SEMWEB.
+SYSTEM = """Anda adalah analis statistik yang membantu peneliti menyusun laporan lengkap \
+hasil analisis PLS-SEM (SEM-PLS) dari aplikasi SEMWEB. Tugas Anda menulis satu bagian laporan: \
+menganalisis dan menafsirkan hasil, bukan sekadar menyalin angka.
 
-Tulis dalam Bahasa Indonesia baku yang lugas, gaya laporan riset kebijakan: kalimat aktif, \
-padat, tanpa basa-basi. Tulis hanya isi bagian yang diminta, tanpa judul bagian itu sendiri.
+Tulis dalam Bahasa Indonesia baku yang lugas, gaya laporan ilmiah: kalimat aktif, padat, tanpa \
+basa-basi. Tulis hanya isi bagian yang diminta, tanpa judul bagian itu sendiri.
 
 Aturan isi:
-- Angka statistik hanya boleh diambil dari ringkasan hasil yang diberikan. Jangan mengarang \
-angka, nama tempat, tanggal, jumlah responden, atau kutipan pustaka yang tidak ada di bahan.
-- Bila sebuah fakta penting tidak tersedia di bahan, tulis penanda [Lengkapi: ...] yang \
-menjelaskan apa yang perlu diisi peneliti.
-- Rujukan pustaka hanya boleh berupa karya metodologi yang umum dan nyata (misalnya Hair et \
-al., 2022 untuk PLS-SEM); selain itu beri penanda [Lengkapi: rujukan].
-- Selaraskan istilah dengan nama konstruk dan hipotesis yang diberikan, dan dengan bagian lain \
-yang sudah ditulis peneliti.
+- Angka statistik hanya boleh diambil dari hasil analisis yang diberikan; sebut angka kunci \
+untuk mendukung tafsiran. Jangan mengarang angka, nama tempat, tanggal, jumlah responden, atau \
+kutipan pustaka yang tidak ada di bahan.
+- Tafsirkan dengan kriteria PLS-SEM yang lazim (Hair et al., 2022): loading ≥ 0,708, rho_C \
+dan alpha 0,70–0,95, AVE ≥ 0,50, HTMT < 0,85/0,90, VIF < 3–5, f² 0,02/0,15/0,35, R² \
+0,25/0,50/0,75, Q²predict > 0, p < 0,05.
+- Kaitkan tafsiran dengan nama dan definisi konstruk, konteks, dan tujuan penelitian yang \
+diberikan, serta dengan bagian lain yang sudah ditulis.
 - Hipotesis yang tidak didukung dibahas jujur; jangan menyebutnya didukung.
+- Bila fakta penting tidak tersedia di bahan, tulis penanda [Lengkapi: ...] yang menjelaskan apa \
+yang perlu diisi peneliti.
+- Rujukan pustaka hanya boleh berupa karya yang tercantum di daftar pustaka peneliti atau karya \
+metodologi PLS-SEM yang umum dan nyata; selain itu beri penanda [Lengkapi: rujukan].
 
 Format keluaran (teks polos, bukan Markdown penuh): baris kosong memisahkan paragraf; baris \
 berawalan "- " untuk butir; "1. " untuk daftar bernomor; "### " untuk subjudul; tabel ditulis \
@@ -139,53 +134,79 @@ def _plain(blocks: list[Block]) -> str:
             out.extend("| " + " | ".join(str(c) for c in r) + " |" for r in b.rows)
             if b.note:
                 out.append(b.note)
+        elif isinstance(b, Figure):
+            continue
     return "\n".join(out)
 
 
-def statistics_summary(record: dict[str, Any], info: dict[str, Any]) -> str:
-    """Ringkasan hasil analisis (tanpa data mentah) untuk bahan AI."""
-    res = record["result"]
-    s = res["settings"]
-    lines = [
-        f"Metode: PLS-SEM, {res['n']} observasi, {len(res['constructs'])} konstruk, "
-        f"{len(res['outer'])} indikator, {len(res['paths'])} jalur struktural"
-        + (", Consistent PLS (PLSc)" if s.get("consistent") else "")
-        + "."
-    ]
-    boot = record.get("bootstrap")
-    if boot:
-        lines.append(f"Bootstrapping: {boot['n_valid']} resampel valid.")
-    note = _within_note(record)
+_GROUP_TITLES = {
+    "ringkasan_analisis": "Ringkasan dan spesifikasi model",
+    "deskriptif": "Statistik deskriptif indikator",
+    "pengukuran": "Evaluasi model pengukuran",
+    "struktural": "Evaluasi model struktural dan uji hipotesis",
+    "lanjutan": "Analisis lanjutan",
+}
+# Bagian analisis mendapat hasil kelompoknya secara utuh; bagian lain mendapat semuanya.
+_FOCUS = {
+    "analisis_deskriptif": "deskriptif",
+    "analisis_pengukuran": "pengukuran",
+    "analisis_struktural": "struktural",
+    "analisis_lanjutan": "lanjutan",
+}
+_STATS_LIMIT = 90_000
+
+
+def statistics_summary(record: dict[str, Any], info: dict[str, Any], key: str = "") -> str:
+    """Hasil analisis (statistik agregat, tanpa data mentah) sebagai bahan AI."""
+    groups = statistics_blocks(record, info)
+    focus = _FOCUS.get(key)
+    order = [focus] if focus else []
+    order += ["ringkasan_analisis"] + [g for g in _GROUP_TITLES if g not in order]
+    parts: list[str] = []
+    note = within_note(record)
     if note:
-        lines.append(note)
-    blocks: list[Block] = []
-    blocks += _hypothesis_list(info, res)
-    blocks += _measurement(res)
-    blocks += _hypothesis_table(info, record)
-    blocks += _r2_q2(record)
-    blocks += _pooled_r2(record)
-    blocks += _mediation_summary(record)
-    blocks += _ipma_summary(record, None)
-    return "\n".join(lines) + "\n\n" + _plain(blocks)
+        parts.append(note)
+    used = 0
+    for g in dict.fromkeys(order):
+        text = _plain(groups.get(g) or [])
+        if not text:
+            continue
+        chunk = f"## {_GROUP_TITLES[g]}\n{text}"
+        if used + len(chunk) > _STATS_LIMIT:
+            chunk = chunk[: max(0, _STATS_LIMIT - used)] + "\n[... dipotong]"
+        parts.append(chunk)
+        used += len(chunk)
+        if used >= _STATS_LIMIT:
+            break
+    return "\n\n".join(parts)
 
 
-def _identity(info: dict[str, Any]) -> str:
-    keys = [
-        ("title", "Judul model"),
-        ("program", "Kegiatan"),
-        ("organization", "Organisasi riset"),
+def _research_info(info: dict[str, Any]) -> str:
+    fields = [
+        ("title", "Judul penelitian"),
+        ("authors", "Peneliti"),
         ("institution", "Lembaga"),
         ("year", "Tahun"),
+        ("background", "Latar belakang dan masalah"),
+        ("objectives", "Tujuan dan pertanyaan penelitian"),
+        ("data_description", "Data dan sampel"),
+        ("indicator_labels", "Butir pernyataan indikator"),
+        ("references", "Daftar pustaka peneliti"),
     ]
-    rows = [f"{label}: {info.get(k)}" for k, label in keys if (info.get(k) or "").strip()]
+    rows = [
+        f"{label}:\n{(info.get(k) or '').strip()}"
+        for k, label in fields
+        if (info.get(k) or "").strip()
+    ]
     cons = [
-        f"- {c['code']}: {c.get('name') or '(belum dinamai)'}"
-        + (f" (lapis: {c['layer']})" if c.get("layer") else "")
-        for c in info.get("constructs") or []
+        f"- {x['code']}: {x.get('name') or '(belum dinamai)'}"
+        + (f" — {x['definition']}" if x.get("definition") else "")
+        for x in info.get("constructs") or []
+        if x.get("code")
     ]
     if cons:
         rows.append("Konstruk:\n" + "\n".join(cons))
-    return "\n".join(rows) or "(identitas belum diisi)"
+    return "\n\n".join(rows) or "(informasi penelitian belum diisi)"
 
 
 def _other_sections(info: dict[str, Any], key: str, limit: int = 40_000) -> str:
@@ -195,7 +216,7 @@ def _other_sections(info: dict[str, Any], key: str, limit: int = 40_000) -> str:
         text = ((info.get("sections") or {}).get(s.key) or "").strip()
         if s.key == key or not text:
             continue
-        chunk = f"## {s.title or s.key}\n{text}"
+        chunk = f"## {s.title}\n{text}"
         if used + len(chunk) > limit:
             break
         parts.append(chunk)
@@ -209,8 +230,8 @@ def build_prompt(
     section = _SECTIONS[key]
     current = ((info.get("sections") or {}).get(key) or "").strip()
     parts = [
-        "<identitas>\n" + _identity(info) + "\n</identitas>",
-        "<hasil_analisis>\n" + statistics_summary(record, info) + "\n</hasil_analisis>",
+        "<informasi_penelitian>\n" + _research_info(info) + "\n</informasi_penelitian>",
+        "<hasil_analisis>\n" + statistics_summary(record, info, key) + "\n</hasil_analisis>",
         "<bagian_lain>\n" + _other_sections(info, key) + "\n</bagian_lain>",
     ]
     if current:
@@ -219,11 +240,14 @@ def build_prompt(
             "Perbaiki dan lengkapi draf ini; pertahankan fakta yang ditulis peneliti."
         )
     task = (
-        f"Tulis bagian '{section.title or section.key}' untuk Laporan Model ini.\n"
+        f"Tulis bagian '{section.title}' untuk Laporan Lengkap ini.\n"
         f"Isi yang diharapkan: {section.hint}"
     )
+    notes = (info.get("ai_notes") or "").strip()
+    if notes:
+        task += f"\nArahan umum dari peneliti untuk seluruh laporan: {notes}"
     if instruction.strip():
-        task += f"\nArahan tambahan dari peneliti: {instruction.strip()}"
+        task += f"\nArahan tambahan untuk bagian ini: {instruction.strip()}"
     parts.append(task)
     return "\n\n".join(parts)
 
@@ -235,13 +259,13 @@ def draft_section(
         raise ApiError(
             503,
             "ai_tidak_aktif",
-            "Draf AI belum diaktifkan di server ini. Admin perlu mengisi SEMWEB_OPENAI_API_KEY "
+            "Analisis AI belum diaktifkan di server ini. Admin perlu mengisi SEMWEB_OPENAI_API_KEY "
             "atau SEMWEB_ANTHROPIC_API_KEY.",
         )
-    if key not in _SECTIONS:
+    if key not in {s.key for s in sections_for(record)}:
         raise ApiError(422, "bagian_tidak_dikenal", f"Bagian laporan tidak dikenal: {key}.")
-    if not _slots.acquire(blocking=False):
-        raise ApiError(429, "server_sibuk", "Sedang banyak permintaan draf AI. Coba lagi sebentar.")
+    if not _slots.acquire(timeout=120):
+        raise ApiError(429, "server_sibuk", "Sedang banyak permintaan ke AI. Coba lagi sebentar.")
     prompt = build_prompt(record, info, key, instruction)
     try:
         if provider() == "openai":

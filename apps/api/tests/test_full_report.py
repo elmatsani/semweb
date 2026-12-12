@@ -1,4 +1,4 @@
-"""Laporan Model format OR TKPEKM dan analisis dengan pemusatan per kelompok."""
+"""Laporan Lengkap (analisis berbantuan AI) dan analisis dengan pemusatan per kelompok."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pytest
 from docx import Document
 
 from app.report.content import Bullets, Heading, Numbered, Para, Table
-from app.report.model_report import text_blocks
+from app.report.full_report import text_blocks
 
 
 @pytest.fixture
@@ -60,9 +60,22 @@ def test_text_blocks_light_markup():
 def test_template_endpoint(client):
     r = client.get("/api/models/report-template")
     assert r.status_code == 200
-    body = r.json()
-    assert [c["title"] for c in body["chapters"]][0] == "BAB I Pendahuluan"
-    assert body["front"][0]["key"] == "kata_pengantar"
+    keys = [x["key"] for x in r.json()["sections"]]
+    assert keys[0] == "ringkasan" and "analisis_struktural" in keys and "pembahasan" in keys
+
+
+def test_sections_per_analysis(client, dataset_id, mobi_syntax):
+    r = client.post(
+        "/api/analyses/pls", json={"dataset_id": dataset_id, "model": {"syntax": mobi_syntax}}
+    )
+    keys = [
+        x["key"]
+        for x in client.get(f"/api/analyses/{r.json()['id']}/full-report/sections").json()[
+            "sections"
+        ]
+    ]
+    assert "analisis_lanjutan" not in keys  # tanpa hasil lanjutan
+    assert "analisis_deskriptif" in keys
 
 
 def test_center_by_bootstrap_and_pooled(client, grouped_id, mobi_syntax):
@@ -111,37 +124,39 @@ def test_mga_blocked_and_ipma_uncentered(client, grouped_id, mobi_syntax):
     assert 0 < perf < 100  # data asli, bukan data yang dipusatkan
 
 
-def test_model_report_docx(client, grouped_id, mobi_syntax):
+def test_full_report_docx(client, grouped_id, mobi_syntax):
     a = _boot(client, grouped_id, mobi_syntax, center_by="desa")
     first = a["result"]["paths"][0]
     info = {
-        "title": "Model Uji Kepuasan",
-        "organization": "OR TKPEKM",
-        "year": "2026",
-        "constructs": [{"code": "Image", "name": "Citra perusahaan", "layer": "Pemungkin"}],
+        "title": "Kepuasan Pelanggan Seluler",
+        "authors": "Peneliti Uji",
+        "background": "Latar belakang uji.",
+        "constructs": [{"code": "Image", "name": "Citra perusahaan", "definition": "Persepsi."}],
         "hypotheses": [{"label": "H1", "from": first["from"], "to": first["to"]}],
         "sections": {
-            "latar_belakang": "Latar belakang uji.",
+            "analisis_struktural": "Analisis jalur uji.",
             "kesimpulan": "1. Kesimpulan pertama\n2. Kesimpulan kedua",
         },
     }
-    r = client.post(f"/api/analyses/{a['id']}/model-report.docx", json={"info": info})
+    r = client.post(f"/api/analyses/{a['id']}/full-report.docx", json={"info": info})
     assert r.status_code == 200, r.text
-    assert "laporan-model" in r.headers["content-disposition"]
+    assert "laporan-lengkap" in r.headers["content-disposition"]
     text, doc = _text(r.content)
     for expected in [
-        "LAPORAN MODEL",
-        "Model Uji Kepuasan",
-        "BAB I Pendahuluan",
-        "Latar belakang uji.",
-        "BAB III Struktur Model",
-        "Tabel 3.2 Hasil uji hipotesis",
-        "[Lengkapi: Komponen model",
+        "LAPORAN LENGKAP ANALISIS SEM-PLS",
+        "Kepuasan Pelanggan Seluler",
+        "Ringkasan Eksekutif",
+        "1. Pendahuluan",
+        "3. Hasil dan Analisis",
+        "Analisis jalur uji.",
         "Kesimpulan pertama",
-        "Lampiran Hasil Analisis SEMWEB",
+        "Analisis Lanjutan",  # perbandingan model gabungan
+        "Daftar Pustaka",
         "H1: Citra perusahaan (Image) berpengaruh positif",
+        "[Belum diisi",
     ]:
         assert expected in text, expected
+    assert "OR TKPEKM" not in text and "BAB I" not in text
     hyp = next(t for t in doc.tables if t.rows[0].cells[0].text == "H")
     assert [c.text for c in hyp.rows[0].cells] == [
         "H",
@@ -152,25 +167,26 @@ def test_model_report_docx(client, grouped_id, mobi_syntax):
         "Status",
         "β gabungan",
     ]
-    assert hyp.rows[1].cells[0].text == "H1"
     assert len(hyp.rows) == 2  # hanya hipotesis yang diisi
-    r = client.post(f"/api/analyses/{a['id']}/model-report.pdf", json={"info": info})
+    cons = next(t for t in doc.tables if t.rows[0].cells[0].text == "Kode")
+    assert any(r.cells[1].text == "Citra perusahaan" for r in cons.rows)
+    r = client.post(f"/api/analyses/{a['id']}/full-report.pdf", json={"info": info})
     assert r.status_code == 200 and r.content.startswith(b"%PDF")
 
 
-def test_model_report_defaults_and_validation(client, dataset_id, mobi_syntax):
+def test_full_report_defaults_and_validation(client, dataset_id, mobi_syntax):
     r = client.post(
         "/api/analyses/pls", json={"dataset_id": dataset_id, "model": {"syntax": mobi_syntax}}
     )
     aid = r.json()["id"]
     n_paths = len(r.json()["result"]["paths"])
-    r = client.post(f"/api/analyses/{aid}/model-report.docx", json={})
+    r = client.post(f"/api/analyses/{aid}/full-report.docx", json={})
     assert r.status_code == 200, r.text
     text, doc = _text(r.content)
-    assert "[Lengkapi: judul model]" in text
+    assert "Laporan Analisis SEM-PLS" in text
     hyp = next(t for t in doc.tables if t.rows[0].cells[0].text == "H")
     assert len(hyp.rows) == 1 + n_paths and hyp.rows[1].cells[5].text == "–"  # tanpa bootstrap
     r = client.post(
-        f"/api/analyses/{aid}/model-report.docx", json={"info": {"sections": {"asal": "x"}}}
+        f"/api/analyses/{aid}/full-report.docx", json={"info": {"sections": {"asal": "x"}}}
     )
     assert r.status_code == 422

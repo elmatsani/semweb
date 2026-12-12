@@ -88,7 +88,7 @@ class Settings:
     # Antrean bootstrap Celery. Kosong = antrean di dalam proses API (pengembangan/uji).
     redis_url: str = field(default_factory=lambda: os.environ.get("SEMWEB_REDIS_URL", ""))
     database_url: str = field(default_factory=lambda: os.environ.get("SEMWEB_DATABASE_URL", ""))
-    # Draf narasi Laporan Model oleh AI: Claude (Anthropic) atau OpenAI. Tanpa kunci = mati.
+    # Analisis AI untuk Laporan Lengkap: Claude (Anthropic) atau OpenAI. Tanpa kunci = mati.
     anthropic_api_key: str = field(
         default_factory=lambda: (
             os.environ.get("SEMWEB_ANTHROPIC_API_KEY", "").strip()
