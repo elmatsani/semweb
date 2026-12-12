@@ -41,12 +41,14 @@ services:
       SEMWEB_SMTP_FROM: ${SEMWEB_SMTP_FROM:-}
       SEMWEB_COOKIE_SECURE: ${SEMWEB_COOKIE_SECURE:-0}
       SEMWEB_MAX_UPLOAD_MB: ${SEMWEB_MAX_UPLOAD_MB:-20}
-      # Draf narasi Laporan Model oleh AI. Isi salah satu kunci (Anthropic atau OpenAI);
-      # tanpa kunci tombol draf AI tidak tampil. Model kosong = model bawaan penyedia.
+      # Analisis AI untuk Laporan Lengkap. Isi salah satu kunci (Anthropic atau OpenAI);
+      # tanpa kunci tombol AI tidak tampil. Model kosong = model bawaan penyedia.
       SEMWEB_ANTHROPIC_API_KEY: ${SEMWEB_ANTHROPIC_API_KEY:-}
       SEMWEB_OPENAI_API_KEY: ${SEMWEB_OPENAI_API_KEY:-}
       SEMWEB_AI_PROVIDER: ${SEMWEB_AI_PROVIDER:-auto}
       SEMWEB_AI_MODEL: ${SEMWEB_AI_MODEL:-}
+      SEMWEB_OPENAI_MODEL: ${SEMWEB_OPENAI_MODEL:-}
+      SEMWEB_OPENAI_FALLBACK_MODEL: ${SEMWEB_OPENAI_FALLBACK_MODEL:-}
       SEMWEB_AI_EFFORT: ${SEMWEB_AI_EFFORT:-medium}
     volumes:
       - semweb-data:/data

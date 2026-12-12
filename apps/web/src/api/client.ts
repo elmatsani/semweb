@@ -8,12 +8,12 @@ import type {
   Job,
   MGAOptions,
   Matrix,
-  ModelReportInfo,
   ModelSpec,
   PredictOptions,
   Project,
   ProjectState,
   ProjectSummary,
+  ReportInfo,
   ReportTemplate,
   SectionDraft,
   Validation,
@@ -233,12 +233,16 @@ export const api = {
   downloadReport(analysisId: string, format: 'docx' | 'pdf', layout: unknown): Promise<void> {
     return download(`/api/analyses/${analysisId}/report.${format}`, { layout }, `laporan-semweb.${format}`)
   },
-  /** Unduh Laporan Model (format OR TKPEKM) dengan isian pengguna. */
-  downloadModelReport(analysisId: string, format: 'docx' | 'pdf', layout: unknown, info: ModelReportInfo): Promise<void> {
-    return download(`/api/analyses/${analysisId}/model-report.${format}`, { layout, info }, `laporan-model.${format}`)
+  /** Unduh Laporan Lengkap (tabel otomatis + teks analisis AI/pengguna). */
+  downloadFullReport(analysisId: string, format: 'docx' | 'pdf', layout: unknown, info: ReportInfo): Promise<void> {
+    return download(`/api/analyses/${analysisId}/full-report.${format}`, { layout, info }, `laporan-lengkap.${format}`)
   },
-  draftSection(analysisId: string, section: string, instruction: string, info: ModelReportInfo): Promise<SectionDraft> {
-    return request(`/api/analyses/${analysisId}/model-report/draft`, json({ section, instruction, info }))
+  draftSection(analysisId: string, section: string, instruction: string, info: ReportInfo): Promise<SectionDraft> {
+    return request(`/api/analyses/${analysisId}/full-report/draft`, json({ section, instruction, info }))
+  },
+  /** Bagian laporan yang berlaku untuk analisis ini, dan apakah AI aktif di server. */
+  reportSections(analysisId: string): Promise<ReportTemplate> {
+    return request(`/api/analyses/${analysisId}/full-report/sections`)
   },
   reportTemplate(): Promise<ReportTemplate> {
     return request('/api/models/report-template')

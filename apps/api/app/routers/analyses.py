@@ -13,8 +13,8 @@ from .. import ai_draft
 from ..config import settings
 from ..errors import ApiError
 from ..exporters.xlsx import build_workbook
-from ..report import make_model_report, make_report, write_docx, write_pdf
-from ..schemas import BootstrapRequest, ModelReportInfo, PLSRequest
+from ..report import make_full_report, make_report, write_docx, write_pdf
+from ..schemas import BootstrapRequest, PLSRequest, ReportInfo
 from ..serialize import bootstrap_result, ipma_result, pls_result, predict_result
 from ..services import check_bootstrap_limits, from_record, pooled_comparison, prepare
 from ..storage import analyses, datasets
@@ -164,8 +164,8 @@ class ReportRequest(BaseModel):
     layout: dict[str, dict[str, Any]] | None = None
 
 
-class ModelReportRequest(ReportRequest):
-    info: ModelReportInfo = ModelReportInfo()
+class FullReportRequest(ReportRequest):
+    info: ReportInfo = ReportInfo()
 
 
 def _report_response(analysis_id: str, fmt: str, layout: dict[str, Any] | None) -> Response:
@@ -185,8 +185,8 @@ def _report_response(analysis_id: str, fmt: str, layout: dict[str, Any] | None) 
     )
 
 
-def _model_report_response(analysis_id: str, fmt: str, req: ModelReportRequest) -> Response:
-    report = make_model_report(analyses.get(analysis_id), req.info.to_dict(), req.layout)
+def _full_report_response(analysis_id: str, fmt: str, req: FullReportRequest) -> Response:
+    report = make_full_report(analyses.get(analysis_id), req.info.to_dict(), req.layout)
     content = write_docx(report) if fmt == "docx" else write_pdf(report)
     media = (
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -197,7 +197,9 @@ def _model_report_response(analysis_id: str, fmt: str, req: ModelReportRequest) 
         content,
         media_type=media,
         headers={
-            "Content-Disposition": f'attachment; filename="laporan-model-{analysis_id[:8]}.{fmt}"'
+            "Content-Disposition": (
+                f'attachment; filename="laporan-lengkap-{analysis_id[:8]}.{fmt}"'
+            )
         },
     )
 
@@ -205,29 +207,40 @@ def _model_report_response(analysis_id: str, fmt: str, req: ModelReportRequest) 
 class DraftRequest(BaseModel):
     section: str = Field(max_length=50)
     instruction: str = Field(default="", max_length=2000)
-    info: ModelReportInfo = ModelReportInfo()
+    info: ReportInfo = ReportInfo()
 
 
-@router.post("/{analysis_id}/model-report/draft")
-def draft_model_report_section(analysis_id: str, req: DraftRequest) -> dict[str, Any]:
-    """Draf satu bagian narasi Laporan Model oleh AI. Hanya ringkasan hasil dan isian
-    pengguna yang dikirim ke layanan AI, bukan data responden."""
+@router.get("/{analysis_id}/full-report/sections")
+def full_report_sections(analysis_id: str) -> dict[str, Any]:
+    """Bagian Laporan Lengkap yang berlaku untuk analisis ini, dan status AI di server."""
+    from ..report.full_report import template
+
+    return {
+        **template(analyses.get(analysis_id)),
+        "ai_enabled": ai_draft.enabled(),
+        "ai_provider": ai_draft.provider(),
+    }
+
+
+@router.post("/{analysis_id}/full-report/draft")
+def draft_full_report_section(analysis_id: str, req: DraftRequest) -> dict[str, Any]:
+    """Analisis AI untuk satu bagian Laporan Lengkap. Hanya ringkasan hasil (statistik
+    agregat) dan informasi penelitian yang dikirim ke layanan AI, bukan data responden."""
     return ai_draft.draft_section(
         analyses.get(analysis_id), req.info.to_dict(), req.section, req.instruction
     )
 
 
-@router.post("/{analysis_id}/model-report.docx")
-def export_model_docx(analysis_id: str, req: ModelReportRequest) -> Response:
-    """Laporan Model berformat Panduan OR TKPEKM (Word): BAB III dari hasil analisis,
-    bagian narasi dari isian pengguna."""
-    return _model_report_response(analysis_id, "docx", req)
+@router.post("/{analysis_id}/full-report.docx")
+def export_full_docx(analysis_id: str, req: FullReportRequest) -> Response:
+    """Laporan Lengkap (Word): tabel dari hasil analisis, teks analisis dari AI/pengguna."""
+    return _full_report_response(analysis_id, "docx", req)
 
 
-@router.post("/{analysis_id}/model-report.pdf")
-def export_model_pdf(analysis_id: str, req: ModelReportRequest) -> Response:
-    """Laporan Model berformat Panduan OR TKPEKM (PDF)."""
-    return _model_report_response(analysis_id, "pdf", req)
+@router.post("/{analysis_id}/full-report.pdf")
+def export_full_pdf(analysis_id: str, req: FullReportRequest) -> Response:
+    """Laporan Lengkap (PDF)."""
+    return _full_report_response(analysis_id, "pdf", req)
 
 
 @router.get("/{analysis_id}/report.docx")

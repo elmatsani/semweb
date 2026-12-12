@@ -1,14 +1,20 @@
 import { useState } from 'react'
 import { api, ApiError } from '../../api/client'
-import type { Dataset, Matrix } from '../../api/types'
+import type { Dataset, Matrix, ReportInfo } from '../../api/types'
 import { MatrixTable } from '../../components/MatrixTable'
 import { Messages } from '../../components/Messages'
 import { StepHeading } from '../../components/StepHeading'
 import { t } from '../../i18n'
+import { ResearchInfoForm } from '../report/ResearchInfoForm'
 
-type Props = { dataset: Dataset | null; onChange: (d: Dataset | null) => void }
+type Props = {
+  dataset: Dataset | null
+  onChange: (d: Dataset | null) => void
+  info: ReportInfo
+  onInfo: (i: ReportInfo) => void
+}
 
-export function DataStep({ dataset, onChange }: Props) {
+export function DataStep({ dataset, onChange, info, onInfo }: Props) {
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
   const [desc, setDesc] = useState<Matrix | null>(null)
@@ -123,6 +129,7 @@ export function DataStep({ dataset, onChange }: Props) {
             <summary>{t('data.describe')}</summary>
             {desc ? <MatrixTable matrix={desc} /> : <p className="hint">{t('common.loading')}</p>}
           </details>
+          <ResearchInfoForm dataset={dataset} info={info} onInfo={onInfo} />
         </>
       )}
     </section>

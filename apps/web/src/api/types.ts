@@ -252,7 +252,9 @@ export type ProjectState = {
   settings: AnalysisSettings
   n_boot: number
   seed: number
-  model_report?: ModelReportInfo
+  report_info?: ReportInfo
+  /** Isian lama Laporan Model (format OR TKPEKM); hanya dibaca untuk migrasi. */
+  model_report?: { title?: string; constructs?: { code: string; name: string }[] }
 }
 
 /** Hasil model gabungan (tanpa pemusatan per kelompok) sebagai pembanding analisis within. */
@@ -263,30 +265,31 @@ export type PooledResult = {
   bootstrapped: boolean
 }
 
-export type ModelReportInfo = {
+/** Informasi penelitian (diisi saat unggah data) dan teks bagian Laporan Lengkap. */
+export type ReportInfo = {
   title: string
-  program: string
-  organization: string
+  authors: string
   institution: string
   year: string
-  city: string
-  date: string
-  team: { role: string; name: string; affiliation: string }[]
-  constructs: { code: string; name: string; layer: string }[]
+  background: string
+  objectives: string
+  data_description: string
+  indicator_labels: string
+  ai_notes: string
+  references: string
+  constructs: { code: string; name: string; definition: string }[]
   hypotheses: { label: string; from: string; to: string; sign: 'positif' | 'negatif' }[]
   sections: Record<string, string>
-  include_appendix: boolean
 }
 
-export type ReportSection = { key: string; title: string; hint: string }
+export type ReportSection = { key: string; title: string; hint: string; phase: number }
 
 export type SectionDraft = { section: string; text: string; model: string; warnings: string[] }
 
 export type ReportTemplate = {
   ai_enabled?: boolean
-  front: ReportSection[]
-  chapters: { title: string; sections: ReportSection[] }[]
-  back: ReportSection[]
+  ai_provider?: string | null
+  sections: ReportSection[]
 }
 
 export type ProjectSummary = {

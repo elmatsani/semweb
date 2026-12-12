@@ -88,7 +88,7 @@ class Settings:
     # Antrean bootstrap Celery. Kosong = antrean di dalam proses API (pengembangan/uji).
     redis_url: str = field(default_factory=lambda: os.environ.get("SEMWEB_REDIS_URL", ""))
     database_url: str = field(default_factory=lambda: os.environ.get("SEMWEB_DATABASE_URL", ""))
-    # Draf narasi Laporan Model oleh AI: Claude (Anthropic) atau OpenAI. Tanpa kunci = mati.
+    # Analisis AI untuk Laporan Lengkap: Claude (Anthropic) atau OpenAI. Tanpa kunci = mati.
     anthropic_api_key: str = field(
         default_factory=lambda: (
             os.environ.get("SEMWEB_ANTHROPIC_API_KEY", "").strip()
@@ -107,6 +107,18 @@ class Settings:
     )
     # Kosong = model bawaan penyedia (lihat ai_draft.DEFAULT_MODELS).
     ai_model: str = field(default_factory=lambda: os.environ.get("SEMWEB_AI_MODEL", "").strip())
+    # Khusus OpenAI: model utama (menggantikan SEMWEB_AI_MODEL) dan daftar model cadangan,
+    # dipisah koma, yang dicoba berurutan bila model sebelumnya gagal.
+    openai_model: str = field(
+        default_factory=lambda: os.environ.get("SEMWEB_OPENAI_MODEL", "").strip()
+    )
+    openai_fallback_models: tuple[str, ...] = field(
+        default_factory=lambda: tuple(
+            m.strip()
+            for m in os.environ.get("SEMWEB_OPENAI_FALLBACK_MODEL", "").split(",")
+            if m.strip()
+        )
+    )
     # low, medium, high, xhigh, max
     ai_effort: str = field(
         default_factory=lambda: os.environ.get("SEMWEB_AI_EFFORT", "").strip() or "medium"
