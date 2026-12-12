@@ -132,4 +132,4 @@ cd apps/web && npm install && npm run dev
 - [x] Konstruk orde tinggi (HOC), metode dua tahap, reflektif atau formatif
 - [x] Consistent PLS (PLSc)
 - [x] IPMA (peta kepentingan-kinerja)
-- [ ] Antarmuka berbahasa Inggris
+- [x] Antarmuka berbahasa Inggris (pilih bahasa di kanan atas; pesan galat server dan laporan masih berbahasa Indonesia)

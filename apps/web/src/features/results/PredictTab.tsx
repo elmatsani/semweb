@@ -6,7 +6,7 @@ import { Messages } from '../../components/Messages'
 import { t } from '../../i18n'
 
 const q2Label = (q: number | null) =>
-  q === null || q <= 0 ? 'tidak relevan' : q >= 0.5 ? 'besar' : q >= 0.25 ? 'sedang' : 'kecil'
+  t(`res.pred.q2.${q === null || q <= 0 ? 'none' : q >= 0.5 ? 'large' : q >= 0.25 ? 'medium' : 'small'}`)
 
 type Props = { analysis: Analysis; onAnalysis: (a: Analysis) => void }
 

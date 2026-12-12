@@ -87,7 +87,7 @@ export function DataStep({ dataset, onChange }: Props) {
                         {c.name}
                         {c.possible_identity && <span className="tag">{t('data.identity')}</span>}
                       </td>
-                      <td>{c.type}</td>
+                      <td>{t(`data.type.${c.type}`)}</td>
                       <td>{c.missing}</td>
                       <td>{c.unique}</td>
                     </tr>

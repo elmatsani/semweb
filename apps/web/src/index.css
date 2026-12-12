@@ -303,10 +303,28 @@ header {
   position: relative;
 }
 
-.logout {
+.header-tools {
   position: absolute;
   top: 0.25rem;
   right: 0;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.lang-switch select {
+  font: inherit;
+  font-size: 0.875rem;
+  padding: 0.2rem 0.4rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* ---- Editor model visual (diagram) ---- */

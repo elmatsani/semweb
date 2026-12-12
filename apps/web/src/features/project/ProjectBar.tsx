@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import type { ProjectSummary } from '../../api/types'
 import { Messages } from '../../components/Messages'
-import { t } from '../../i18n'
+import { locale, t } from '../../i18n'
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
@@ -18,7 +18,9 @@ type Props = {
   onDeleted: (id: string) => void
 }
 
-const dateFmt = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+const dateFmt = {
+  format: (d: Date) => new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(d),
+}
 
 export function ProjectBar({ project, status, onCreate, onRename, onOpen, onNew, onDeleted }: Props) {
   const [list, setList] = useState<ProjectSummary[] | null>(null)

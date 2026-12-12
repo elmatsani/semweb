@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type {
   Analysis,
   AnalysisSettings,
@@ -35,7 +36,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     res = await fetch(path, init)
   } catch {
-    throw new ApiError(0, ['Tidak bisa terhubung ke server.'])
+    throw new ApiError(0, [t('status.network')])
   }
   if (res.status === 204) return undefined as T
   const body = await res.json().catch(() => null)
@@ -158,7 +159,7 @@ export const api = {
     try {
       res = await fetch(`/api/analyses/${analysisId}/report.${format}`, json({ layout }))
     } catch {
-      throw new ApiError(0, ['Tidak bisa terhubung ke server.'])
+      throw new ApiError(0, [t('status.network')])
     }
     if (!res.ok) {
       const body = await res.json().catch(() => null)

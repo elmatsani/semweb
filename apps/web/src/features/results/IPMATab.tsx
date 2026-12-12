@@ -3,11 +3,11 @@ import { api, ApiError } from '../../api/client'
 import type { Analysis, IPMAResult } from '../../api/types'
 import { fmt } from '../../components/format'
 import { Messages } from '../../components/Messages'
-import { t } from '../../i18n'
+import { formatNumber, t } from '../../i18n'
 
 type Props = { analysis: Analysis; onAnalysis: (a: Analysis) => void }
 
-const one = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const one = { format: (v: number) => formatNumber(v, 1) }
 
 /** Importance-Performance Map Analysis: dihitung atas permintaan, disimpan bersama hasil. */
 export function IPMATab({ analysis, onAnalysis }: Props) {
@@ -170,7 +170,7 @@ function IPMAMap({ ip, level }: { ip: IPMAResult; level: 'constructs' | 'indicat
       })}
       {xTicks.map((gx) => (
         <text key={gx} x={sx(gx)} y={H - m.b + 16} className="tick" textAnchor="middle">
-          {gx.toLocaleString('id-ID', { maximumFractionDigits: 3 })}
+          {formatNumber(gx, 0, 3)}
         </text>
       ))}
       <line x1={sx(mx)} x2={sx(mx)} y1={m.t} y2={H - m.b} className="mean" />
