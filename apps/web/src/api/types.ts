@@ -32,9 +32,12 @@ export type AnalysisSettings = {
   weighting: 'path' | 'factor' | 'centroid'
   missing: 'mean' | 'casewise'
   missing_value: number | null
+  /** Consistent PLS (PLSc): konstruk reflektif sebagai common factor. */
+  consistent?: boolean
 }
 
 export type PLSResult = {
+  settings?: AnalysisSettings & { max_iter?: number; tol?: number }
   n: number
   n_original: number
   missing_counts: Record<string, number>

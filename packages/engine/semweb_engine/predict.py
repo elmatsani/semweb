@@ -141,6 +141,8 @@ def predict_pls(
         raise ModelError("PLSpredict belum tersedia untuk model dengan efek moderasi.")
     if spec.higher_order:
         raise ModelError("PLSpredict belum tersedia untuk model dengan konstruk orde tinggi.")
+    if settings.consistent:
+        raise ModelError("PLSpredict belum tersedia untuk Consistent PLS (PLSc).")
     st = _Structure.from_spec(spec)
     raw = prepared.frame[st.indicators].to_numpy(dtype=float)
     n, p = raw.shape
@@ -251,6 +253,8 @@ def blindfolding(
         raise ModelError("Blindfolding belum tersedia untuk model dengan efek moderasi.")
     if spec.higher_order:
         raise ModelError("Blindfolding belum tersedia untuk model dengan konstruk orde tinggi.")
+    if settings.consistent:
+        raise ModelError("Blindfolding belum tersedia untuk Consistent PLS (PLSc).")
     st = _Structure.from_spec(spec)
     raw = prepared.frame[st.indicators].to_numpy(dtype=float)
     n = raw.shape[0]

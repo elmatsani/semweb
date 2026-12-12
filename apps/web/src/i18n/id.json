@@ -246,5 +246,8 @@
   "diagram.dimensionNew": "+ Konstruk orde tinggi baru",
   "model.higherOrder": "Orde tinggi",
   "model.dimensions": "Dimensi (untuk konstruk orde tinggi):",
-  "res.hocNote": "Konstruk orde tinggi (dua tahap): {items}. Nilai dimensi berasal dari tahap 1; nilai konstruk orde tinggi dihitung dari skor dimensinya sebagai indikator. HTMT dan Fornell-Larcker antara konstruk orde tinggi dan dimensinya sendiri tidak dinilai."
+  "res.hocNote": "Konstruk orde tinggi (dua tahap): {items}. Nilai dimensi berasal dari tahap 1; nilai konstruk orde tinggi dihitung dari skor dimensinya sebagai indikator. HTMT dan Fornell-Larcker antara konstruk orde tinggi dan dimensinya sendiri tidak dinilai.",
+  "run.consistent": "Consistent PLS (PLSc)",
+  "run.consistentHint": "Koreksi bias untuk konstruk reflektif yang dianggap common factor (Dijkstra & Henseler, 2015). Biarkan mati untuk PLS-SEM biasa.",
+  "res.plsc": "Metode: Consistent PLS (PLSc); jalur, R², dan loading konstruk reflektif sudah dikoreksi."
 }

@@ -47,5 +47,6 @@ def from_record(record: dict[str, Any]) -> tuple[ModelSpec, PLSSettings]:
         max_iter=res["settings"]["max_iter"],
         missing=res["settings"]["missing"],
         missing_value=res["settings"]["missing_value"],
+        consistent=res["settings"].get("consistent", False),
     ).to_engine()
     return spec, eng

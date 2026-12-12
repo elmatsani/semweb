@@ -39,6 +39,8 @@ semweb/
   serta MICOM langkah 2-3.
 - Konstruk orde tinggi (HOC) orde kedua dengan metode dua tahap seperti `seminr`
   (`Kualitas =~ Keandalan + Empati`, atau `<~` untuk HOC formatif).
+- Consistent PLS (`PLSSettings(consistent=True)`), sama dengan `seminr::PLSc`, termasuk koreksi
+  HOC (van Riel et al., 2017); ikut dihitung di bootstrap dan MGA.
 
 Contoh:
 
@@ -126,6 +128,6 @@ cd apps/web && npm install && npm run dev
 
 - [x] Analisis multigrup (MGA) dan MICOM, misalnya per jenis kelamin
 - [x] Konstruk orde tinggi (HOC), metode dua tahap, reflektif atau formatif
-- [ ] Consistent PLS (PLSc)
+- [x] Consistent PLS (PLSc)
 - [ ] IPMA (peta kepentingan-kinerja)
 - [ ] Antarmuka berbahasa Inggris

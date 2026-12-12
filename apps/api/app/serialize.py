@@ -66,6 +66,7 @@ def pls_result(r: PLSResult) -> dict[str, Any]:
             "tol": r.settings.tol,
             "missing": r.settings.missing,
             "missing_value": r.settings.missing_value,
+            "consistent": r.settings.consistent,
         },
         "constructs": r.constructs,
         "outer": outer,

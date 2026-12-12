@@ -3,6 +3,7 @@
   "seminr_version": "2.6.0",
   "syntax": "Image =~ IMAG1 + IMAG2 + IMAG3 + IMAG4 + IMAG5\nExpectation =~ CUEX1 + CUEX2 + CUEX3\nCitra =~ Image + Expectation\nQuality =~ PERQ1 + PERQ2 + PERQ3 + PERQ4 + PERQ5 + PERQ6 + PERQ7\nValue =~ PERV1 + PERV2\nSatisfaction =~ CUSA1 + CUSA2 + CUSA3\nLoyalty =~ CUSL1 + CUSL2 + CUSL3\nQuality ~ Citra\nValue ~ Citra + Quality\nSatisfaction ~ Citra + Quality + Value\nLoyalty ~ Satisfaction",
   "missing_value": null,
+  "consistent": false,
   "iterations": 5,
   "outer_weights": {
     "rows": ["Image", "Expectation", "PERQ1", "PERQ2", "PERQ3", "PERQ4", "PERQ5", "PERQ6", "PERQ7", "PERV1", "PERV2", "CUSA1", "CUSA2", "CUSA3", "CUSL1", "CUSL2", "CUSL3", "IMAG1", "IMAG2", "IMAG3", "IMAG4", "IMAG5", "CUEX1", "CUEX2", "CUEX3"],

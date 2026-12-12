@@ -15,7 +15,7 @@ bisa dibandingkan langsung dengan toleransi 1e-6:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import Literal
 
@@ -36,6 +36,9 @@ class PLSSettings:
     tol: float = 1e-7
     missing: MissingMethod = "mean"
     missing_value: float | None = None
+    # Consistent PLS (PLSc, Dijkstra & Henseler, 2015): konstruk reflektif diperlakukan sebagai
+    # common factor; korelasi konstruk dikoreksi dengan rho_A.
+    consistent: bool = False
 
 
 @dataclass
@@ -59,6 +62,9 @@ class _Structure:
     first_stage: _Structure | None = None
     # Rencana estimasi dua tahap konstruk orde tinggi.
     hoc: _HOCPlan | None = None
+    # PLSc: konstruk reflektif (common factor) yang dikoreksi, dan HOC -> indeks dimensinya.
+    factors: list[int] = field(default_factory=list)
+    hoc_dims: dict[int, list[int]] = field(default_factory=dict)
 
     @classmethod
     def from_spec(cls, spec: ModelSpec) -> _Structure:
@@ -112,6 +118,7 @@ class _Structure:
             len(spec.indicators),
             plans,
             first,
+            factors=_factor_idx(spec, constructs),
         )
 
     @classmethod
@@ -176,7 +183,17 @@ class _Structure:
             ],
         )
         return cls(
-            constructs, indicators, mask, inner, endo, ante, mode_b, len(data_items), hoc=plan
+            constructs,
+            indicators,
+            mask,
+            inner,
+            endo,
+            ante,
+            mode_b,
+            len(data_items),
+            hoc=plan,
+            factors=_factor_idx(spec, constructs),
+            hoc_dims={idx[h]: [idx[d] for d in spec.construct(h).indicators] for h in hocs},
         )
 
     @property
@@ -202,6 +219,77 @@ class _Structure:
         return np.hstack([raw, *extra])
 
 
+def _factor_idx(spec: ModelSpec, constructs: list[str]) -> list[int]:
+    """Indeks konstruk reflektif biasa (bukan formatif, interaksi, atau HOC)."""
+    hocs = set(spec.higher_order)
+    return [
+        constructs.index(c.name)
+        for c in spec.constructs
+        if c.mode == "reflective" and c.name not in hocs
+    ]
+
+
+def _consistent(core: CoreResult, st: _Structure) -> CoreResult:
+    """Koreksi PLSc (Dijkstra & Henseler, 2015), mengikuti ``seminr::PLSc``.
+
+    rho_A konstruk reflektif dipakai untuk mendisatenuasi korelasi skor konstruk; konstruk
+    formatif dan interaksi dianggap reliabel penuh (rho = 1). HOC diberi reliabilitas
+    w'S*w / w'Sw dari skor dimensinya (van Riel et al., 2017). Jalur dan R² dihitung ulang dari
+    korelasi terkoreksi; loading reflektif = w · sqrt(rho) / (w'w).
+    """
+    from .reliability import rho_a
+
+    k = len(st.constructs)
+    x = core.x
+    n = x.shape[0]
+    rho = np.ones(k)
+    for j in st.factors:
+        items = np.nonzero(st.outer_mask[:, j])[0]
+        if len(items) < 2:
+            continue
+        corr = x[:, items].T @ x[:, items] / (n - 1)
+        rho[j] = rho_a(core.weights[items, j], corr)
+    for h, dims in st.hoc_dims.items():
+        rows = np.nonzero(st.outer_mask[:, h])[0]
+        w = core.weights[rows, h]
+        s = np.corrcoef(core.scores[:, dims], rowvar=False)
+        s_star = s.copy()
+        np.fill_diagonal(s_star, rho[dims])
+        rho[h] = float(w @ s_star @ w / (w @ s @ w))
+    if not np.all(np.isfinite(rho)) or np.any(rho <= 0):
+        bad = ", ".join(st.constructs[j] for j in range(k) if not rho[j] > 0)
+        raise EstimationError(
+            f"PLSc tidak bisa dihitung: rho_A tidak positif untuk {bad}. Periksa tanda dan "
+            "korelasi indikatornya, atau nonaktifkan PLSc."
+        )
+    cor = np.corrcoef(core.scores, rowvar=False).reshape(k, k) / np.sqrt(np.outer(rho, rho))
+    np.fill_diagonal(cor, 1.0)
+    paths = np.zeros((k, k))
+    r2 = np.zeros(len(st.endogenous))
+    for m, j in enumerate(st.endogenous):
+        a = st.antecedents[j]
+        beta = _solve(cor[np.ix_(a, a)], cor[a, j])
+        paths[a, j] = beta
+        r2[m] = float(cor[a, j] @ beta)
+    loadings = core.loadings.copy()
+    for j in st.factors:
+        items = np.nonzero(st.outer_mask[:, j])[0]
+        w = core.weights[items, j]
+        loadings[items, j] = w * np.sqrt(rho[j]) / (w @ w)
+    return CoreResult(
+        core.weights,
+        loadings,
+        paths,
+        r2,
+        core.scores,
+        core.x,
+        core.iterations,
+        core.converged,
+        core.weight_diff,
+        rho,
+    )
+
+
 def spec_owner(spec: ModelSpec, indicator: str) -> str:
     return next(c.name for c in spec.constructs if indicator in c.indicators)
 
@@ -224,9 +312,10 @@ class _HOCPlan:
 def _estimate_hoc(raw: np.ndarray, st: _Structure, settings: PLSSettings) -> CoreResult:
     h = st.hoc
     assert h is not None
-    c1 = estimate_core(raw[:, h.first_cols], h.first, settings)
+    plain = replace(settings, consistent=False)  # PLSc diterapkan sekali pada hasil gabungan
+    c1 = estimate_core(raw[:, h.first_cols], h.first, plain)
     full = np.hstack([raw, c1.scores[:, h.dim_idx]])
-    c2 = estimate_core(full[:, h.second_cols], h.second, settings)
+    c2 = estimate_core(full[:, h.second_cols], h.second, plain)
     n, p, k = raw.shape[0], len(st.indicators), len(st.constructs)
     w, lo = np.zeros((p, k)), np.zeros((p, k))
     scores = np.zeros((n, k))
@@ -242,7 +331,7 @@ def _estimate_hoc(raw: np.ndarray, st: _Structure, settings: PLSSettings) -> Cor
         for jf2 in sec:
             paths[jf, jf2] = c2.paths[sec[jf], sec[jf2]]
     r2 = np.array([c2.r2[h.second.endogenous.index(sec[j])] for j in st.endogenous])
-    return CoreResult(
+    core = CoreResult(
         w * st.outer_mask,
         lo * st.outer_mask,
         paths,
@@ -253,6 +342,7 @@ def _estimate_hoc(raw: np.ndarray, st: _Structure, settings: PLSSettings) -> Cor
         c1.converged and c2.converged,
         max(c1.weight_diff, c2.weight_diff),
     )
+    return _consistent(core, st) if settings.consistent else core
 
 
 @dataclass
@@ -268,6 +358,8 @@ class CoreResult:
     iterations: int
     converged: bool
     weight_diff: float
+    # Reliabilitas rho dipakai PLSc (None bila PLSc tidak aktif).
+    rho: np.ndarray | None = None
 
 
 def _standardize(a: np.ndarray) -> np.ndarray:
@@ -377,7 +469,8 @@ def estimate_core(raw: np.ndarray, st: _Structure, settings: PLSSettings) -> Cor
         # R² dari matriks korelasi (tidak bergantung skala skor, mis. skor interaksi)
         r2[m] = float(cor[a, j] @ _solve(cor[np.ix_(a, a)], cor[a, j]))
 
-    return CoreResult(w, loadings, paths, r2, scores, x, it, converged, diff)
+    core = CoreResult(w, loadings, paths, r2, scores, x, it, converged, diff)
+    return _consistent(core, st) if settings.consistent else core
 
 
 def _vifs(x: np.ndarray) -> list[float]:
@@ -447,6 +540,28 @@ class PLSResult:
                 f"Algoritma PLS belum konvergen setelah {self.settings.max_iter} iterasi; "
                 "hasil perlu ditafsirkan dengan hati-hati."
             )
+        if self.settings.consistent:
+            st = self._st
+            over = [
+                st.constructs[j]
+                for j in st.factors
+                if np.any(np.abs(self.core.loadings[:, j]) > 1 + 1e-9)
+            ]
+            bad_r2 = [
+                st.constructs[j]
+                for m, j in enumerate(st.endogenous)
+                if not 0 <= self.core.r2[m] <= 1
+            ]
+            if over or bad_r2:
+                parts = []
+                if over:
+                    parts.append("loading > 1 pada " + ", ".join(over))
+                if bad_r2:
+                    parts.append("R² di luar 0-1 pada " + ", ".join(bad_r2))
+                msgs.append(
+                    "Solusi PLSc tidak admissible (" + "; ".join(parts) + "). Hal ini sering "
+                    "terjadi pada sampel kecil; hasil PLSc tidak bisa ditafsirkan."
+                )
         return msgs
 
     def _frame(self, values: np.ndarray, rows: list[str], cols: list[str]) -> pd.DataFrame:

@@ -74,6 +74,7 @@ def build_workbook(record: dict[str, Any]) -> bytes:
             "Penanganan nilai hilang",
             {"mean": "Ganti rata-rata", "casewise": "Casewise deletion"}[s["missing"]],
         ),
+        ("Metode", "Consistent PLS (PLSc)" if s.get("consistent") else "PLS-SEM"),
         ("Iterasi", res["iterations"]),
         ("Konvergen", "Ya" if res["converged"] else "Tidak"),
     ]

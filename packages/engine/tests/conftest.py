@@ -16,6 +16,9 @@ GOLDEN = [
     "mobi_moderation_product_indicator",
     "mobi_hoc_mode_a",
     "mobi_hoc_mode_b",
+    "mobi_plsc",
+    "corp_rep_formative_plsc",
+    "mobi_hoc_plsc",
 ]
 
 

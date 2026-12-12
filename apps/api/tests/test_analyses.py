@@ -134,3 +134,19 @@ def test_predict_q2_and_plspredict(client, dataset_id, mobi_syntax):
     doc = Document(io.BytesIO(d.content))
     assert "PLSpredict" in "\n".join(par.text for par in doc.paragraphs)
     assert client.post(f"/api/analyses/{aid}/predict", json={"k": 1}).status_code == 422
+
+
+def test_consistent_pls(client, dataset_id, mobi_syntax):
+    body = {"dataset_id": dataset_id, "model": {"syntax": mobi_syntax}}
+    plain = client.post("/api/analyses/pls", json=body).json()
+    r = client.post("/api/analyses/pls", json={**body, "settings": {"consistent": True}})
+    assert r.status_code == 201, r.text
+    a = r.json()
+    assert a["result"]["settings"]["consistent"] is True
+    p0 = {(p["from"], p["to"]): p["coefficient"] for p in plain["result"]["paths"]}
+    p1 = {(p["from"], p["to"]): p["coefficient"] for p in a["result"]["paths"]}
+    assert p0 != p1
+    pred = client.post(f"/api/analyses/{a['id']}/predict", json={"k": 5, "reps": 1})
+    assert pred.status_code == 422
+    assert "PLSc" in pred.text
+    assert client.get(f"/api/analyses/{a['id']}/report.docx").status_code == 200

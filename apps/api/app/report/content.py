@@ -161,6 +161,15 @@ def _summary(record: dict[str, Any]) -> list[Block]:
         )
     )
     blocks.append(Para(text))
+    if s.get("consistent"):
+        blocks.append(
+            Para(
+                "Estimasi memakai Consistent PLS (PLSc; Dijkstra & Henseler, 2015): konstruk "
+                "reflektif diperlakukan sebagai common factor, sehingga korelasi antar konstruk "
+                "dikoreksi dengan reliabilitas rho_A. Koefisien jalur, R², dan outer loading "
+                "konstruk reflektif adalah nilai terkoreksi; konstruk formatif tidak dikoreksi."
+            )
+        )
     if boot:
         lo = (1 - boot["ci"]) / 2
         blocks.append(
@@ -1222,6 +1231,8 @@ def _closing() -> list[Block]:
                 "Becker, J.-M., Klein, K., & Wetzels, M. (2012). Hierarchical latent variable "
                 "models in PLS-SEM: Guidelines for using reflective-formative type models. Long "
                 "Range Planning, 45(5–6), 359–394.",
+                "Dijkstra, T. K., & Henseler, J. (2015). Consistent partial least squares path "
+                "modeling. MIS Quarterly, 39(2), 297–316.",
                 "Henseler, J., Ringle, C. M., & Sarstedt, M. (2015). A new criterion for assessing "
                 "discriminant validity in variance-based structural equation modeling. Journal of "
                 "the Academy of Marketing Science, 43(1), 115–135.",

@@ -75,3 +75,19 @@ def test_progress_can_cancel(workers):
     with pytest.raises(Stop):
         bootstrap(df, spec, n=400, on_progress=progress, n_workers=workers)
     assert seen and seen[-1] < 400
+
+
+def test_bootstrap_plsc_runs_and_differs():
+    from conftest import load_fixture
+
+    from semweb_engine import PLSSettings, parse_syntax
+
+    fx, df = load_fixture("mobi_plsc")
+    spec = parse_syntax(fx["syntax"])
+    plain = bootstrap(df, spec, n=30, seed=2)
+    plsc = bootstrap(df, spec, PLSSettings(consistent=True), n=30, seed=2)
+    assert plsc.n_valid == 30
+    # PLSc memperbesar jalur antar konstruk reflektif (koreksi atenuasi).
+    a = plsc.paths.loc["Image -> Expectation", "original"]
+    b = plain.paths.loc["Image -> Expectation", "original"]
+    assert abs(a) > abs(b)
