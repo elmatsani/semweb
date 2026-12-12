@@ -19,6 +19,7 @@ import pandas as pd
 from scipy import stats
 
 from .data import PreparedData, prepare_data
+from .effects import MEDIATION_TYPES, indirect_routes, mediation_type, total_effects
 from .errors import EstimationError
 from .estimate import PLSResult, PLSSettings, _Structure, estimate, estimate_core
 from .model import ModelSpec
@@ -37,6 +38,16 @@ class BootstrapResult:
     loadings: pd.DataFrame
     weights: pd.DataFrame
     samples: dict[str, np.ndarray] = field(repr=False, default_factory=dict)
+    # Efek tidak langsung spesifik (indeks "X -> M -> Y"), tidak langsung total dan total
+    # (indeks "X -> Y"), dan klasifikasi mediasi per rute spesifik.
+    indirect: pd.DataFrame = field(default_factory=lambda: pd.DataFrame(columns=SUMMARY_COLUMNS))
+    total_indirect: pd.DataFrame = field(
+        default_factory=lambda: pd.DataFrame(columns=SUMMARY_COLUMNS)
+    )
+    total_effects: pd.DataFrame = field(
+        default_factory=lambda: pd.DataFrame(columns=SUMMARY_COLUMNS)
+    )
+    mediation: pd.DataFrame = field(default_factory=pd.DataFrame)
 
     @property
     def n_failed(self) -> int:
@@ -175,6 +186,8 @@ def bootstrap(
     mm_pos = np.nonzero(mask)
     mm_labels = [f"{st.indicators[i]} <- {st.constructs[j]}" for i, j in zip(*mm_pos, strict=True)]
 
+    effects = _effects(original, paths, ci)
+
     return BootstrapResult(
         original=original,
         n_requested=n,
@@ -185,4 +198,87 @@ def bootstrap(
         loadings=_summary(original.core.loadings[mask], loads, mm_labels, ci),
         weights=_summary(original.core.weights[mask], weights, mm_labels, ci),
         samples={"paths": paths, "loadings": loads, "weights": weights},
+        **effects,
     )
+
+
+def _excludes_zero(row: pd.Series) -> bool:
+    return bool(row["ci_lower"] > 0 or row["ci_upper"] < 0)
+
+
+def _effects(original: PLSResult, path_samples: np.ndarray, ci: float) -> dict[str, pd.DataFrame]:
+    """Ringkasan bootstrap efek tidak langsung/total dan klasifikasi mediasi."""
+    st = original._st
+    names = st.constructs
+    k = len(names)
+    path_pos = np.nonzero(st.inner)
+    m = path_samples.shape[0]
+    b = np.zeros((m, k, k))
+    b[:, path_pos[0], path_pos[1]] = path_samples
+    b0 = original.core.paths
+
+    routes = indirect_routes(st.inner)
+    if routes:
+        orig = np.array([float(r.effect(b0)) for r in routes])
+        samp = np.column_stack([r.effect(b) for r in routes])
+        indirect = _summary(orig, samp, [r.label(names) for r in routes], ci)
+    else:
+        indirect = pd.DataFrame(columns=SUMMARY_COLUMNS)
+
+    # Pasangan yang terhubung lewat rute (langsung/tidak langsung), urut seperti daftar konstruk.
+    reach = st.inner.copy()
+    for _ in range(k):
+        reach = ((reach + reach @ st.inner) > 0).astype(float)
+    pairs = [(i, j) for i in range(k) for j in range(k) if reach[i, j]]
+    ind_pairs = sorted({(r.source, r.target) for r in routes})
+    t0 = total_effects(b0)
+    ts = total_effects(b)
+    total = _summary(
+        np.array([t0[i, j] for i, j in pairs]),
+        np.column_stack([ts[:, i, j] for i, j in pairs]),
+        [f"{names[i]} -> {names[j]}" for i, j in pairs],
+        ci,
+    )
+    if ind_pairs:
+        total_ind = _summary(
+            np.array([t0[i, j] - b0[i, j] for i, j in ind_pairs]),
+            np.column_stack([ts[:, i, j] - b[:, i, j] for i, j in ind_pairs]),
+            [f"{names[i]} -> {names[j]}" for i, j in ind_pairs],
+            ci,
+        )
+    else:
+        total_ind = pd.DataFrame(columns=SUMMARY_COLUMNS)
+
+    direct = {}
+    for (i, j), col in zip(zip(*path_pos, strict=True), path_samples.T, strict=True):
+        direct[(int(i), int(j))] = _summary(np.array([b0[i, j]]), col[:, None], ["d"], ci).iloc[0]
+    rows = []
+    for r, (label, row) in zip(routes, indirect.iterrows(), strict=True):
+        d = direct.get((r.source, r.target))
+        code = mediation_type(
+            float(row["original"]),
+            _excludes_zero(row),
+            None if d is None else float(d["original"]),
+            False if d is None else _excludes_zero(d),
+        )
+        rows.append(
+            {
+                "route": label,
+                "from": names[r.source],
+                "through": ", ".join(names[i] for i in r.through),
+                "to": names[r.target],
+                "indirect": float(row["original"]),
+                "indirect_significant": _excludes_zero(row),
+                "direct": None if d is None else float(d["original"]),
+                "direct_significant": None if d is None else _excludes_zero(d),
+                "type": code,
+                "type_label": MEDIATION_TYPES[code],
+            }
+        )
+    mediation = pd.DataFrame(rows)
+    return {
+        "indirect": indirect,
+        "total_indirect": total_ind,
+        "total_effects": total,
+        "mediation": mediation,
+    }

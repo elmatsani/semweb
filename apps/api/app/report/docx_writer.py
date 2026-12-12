@@ -77,12 +77,16 @@ def _table(doc, block: Table) -> None:
     # Kolom pertama (nama konstruk/jalur) dibuat lebih lebar.
     n = len(block.headers)
     total = Cm(16)
-    first = int(min(total * 0.32, max(total / n, Cm(3.4))))
-    rest = int((total - first) / max(n - 1, 1))
+    if block.col_weights and len(block.col_weights) == n:
+        widths = [int(total * w / sum(block.col_weights)) for w in block.col_weights]
+    else:
+        first = int(min(total * 0.32, max(total / n, Cm(3.4))))
+        rest = int((total - first) / max(n - 1, 1))
+        widths = [first] + [rest] * (n - 1)
     table.autofit = False
     for row in table.rows:
         for j, cell in enumerate(row.cells):
-            cell.width = first if j == 0 else rest
+            cell.width = widths[j]
     if block.note:
         note = doc.add_paragraph()
         r = note.add_run(block.note)

@@ -622,3 +622,10 @@ button.danger {
   width: 16rem;
   height: 0.8rem;
 }
+
+/* Kolom teks panjang (rute mediasi, jenis mediasi) boleh turun baris agar tabel muat. */
+th.wrap,
+td.wrap {
+  white-space: normal;
+  min-width: 11rem;
+}

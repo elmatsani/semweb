@@ -175,6 +175,27 @@ def build_workbook(record: dict[str, Any]) -> bytes:
             "Kriteria: VIF < 5 (idealnya < 3).",
         )
 
+    if res.get("total_effects") and not boot:
+        ws = wb.create_sheet("Efek total")
+        _table(
+            ws,
+            "Efek langsung, tidak langsung, dan total",
+            ["Dari", "Ke", "Langsung", "Tidak langsung", "Total"],
+            [
+                [e["from"], e["to"], e["direct"], e["indirect"], e["total"]]
+                for e in res["total_effects"]
+            ],
+        )
+        if res.get("indirect_effects"):
+            ws.append([])
+            _table(
+                ws,
+                "Efek tidak langsung spesifik",
+                ["Rute", "Efek"],
+                [[e["route"], e["effect"]] for e in res["indirect_effects"]],
+                "Jalankan bootstrapping untuk menguji signifikansi efek tidak langsung (mediasi).",
+            )
+
     if boot:
         ci_lo = f"CI {(1 - boot['ci']) / 2:.1%}"
         ci_hi = f"CI {1 - (1 - boot['ci']) / 2:.1%}"
@@ -207,6 +228,50 @@ def build_workbook(record: dict[str, Any]) -> bytes:
                     if r["construct"] in res["formative"]
                 ],
             )
+
+    if boot and boot.get("mediation"):
+        ws = wb.create_sheet("Mediasi")
+        _table(
+            ws,
+            "Bootstrapping: efek tidak langsung spesifik",
+            ["Rute", *cols],
+            [[r["route"], *[r[k] for k in keys]] for r in boot["indirect"]],
+            "Efek tidak langsung signifikan bila CI tidak memuat nol.",
+        )
+        ws.append([])
+        _table(
+            ws,
+            "Jenis mediasi (Zhao, Lynch & Chen, 2010)",
+            ["Rute", "Efek tidak langsung", "Signifikan", "Efek langsung", "Signifikan", "Jenis"],
+            [
+                [
+                    m["route"],
+                    m["indirect"],
+                    "Ya" if m["indirect_significant"] else "Tidak",
+                    m["direct"] if m["direct"] is not None else "tidak ada jalur",
+                    "-"
+                    if m["direct_significant"] is None
+                    else ("Ya" if m["direct_significant"] else "Tidak"),
+                    m["type_label"],
+                ]
+                for m in boot["mediation"]
+            ],
+        )
+    if boot and boot.get("total_effects"):
+        ws = wb.create_sheet("Efek total")
+        _table(
+            ws,
+            "Bootstrapping: efek tidak langsung total",
+            ["Dari", "Ke", *cols],
+            [[r["from"], r["to"], *[r[k] for k in keys]] for r in boot.get("total_indirect", [])],
+        )
+        ws.append([])
+        _table(
+            ws,
+            "Bootstrapping: efek total",
+            ["Dari", "Ke", *cols],
+            [[r["from"], r["to"], *[r[k] for k in keys]] for r in boot["total_effects"]],
+        )
 
     buf = io.BytesIO()
     wb.save(buf)

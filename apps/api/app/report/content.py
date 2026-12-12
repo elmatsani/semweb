@@ -55,6 +55,8 @@ class Table:
     flagged: set[tuple[int, int]] = field(default_factory=set)
     # Baris yang dicetak tebal (mis. jalur signifikan).
     bold_rows: set[int] = field(default_factory=set)
+    # Lebar relatif tiap kolom; None = kolom pertama lebih lebar, sisanya sama.
+    col_weights: list[float] | None = None
 
 
 @dataclass
@@ -557,6 +559,155 @@ def _f2_and_vif(res: dict[str, Any]) -> list[Block]:
     return blocks
 
 
+def _route(names: list[str]) -> str:
+    return " → ".join(names)
+
+
+def _mediation(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
+    """Efek tidak langsung spesifik dan jenis mediasi (Zhao, Lynch & Chen, 2010)."""
+    indirect = res.get("indirect_effects") or []
+    if not indirect:
+        return []
+    blocks: list[Block] = [Heading("Analisis mediasi (efek tidak langsung)", 2)]
+    blocks.append(
+        Para(
+            "Efek tidak langsung spesifik adalah pengaruh satu konstruk terhadap konstruk lain "
+            "melalui konstruk perantara (mediator), dihitung sebagai hasil kali koefisien jalur "
+            "di sepanjang rute tersebut."
+        )
+    )
+    med = (boot or {}).get("mediation") or []
+    if not med:
+        blocks.append(
+            Table(
+                ["Rute", "Efek tidak langsung"],
+                [[_route([e["from"], *e["through"], e["to"]]), num(e["effect"])] for e in indirect],
+                caption="Tabel 9. Efek tidak langsung spesifik",
+                note="Jalankan bootstrapping untuk menguji signifikansi efek tidak langsung.",
+            )
+        )
+        return blocks
+
+    lo = (1 - boot["ci"]) / 2
+    bi = {r["route"]: r for r in boot.get("indirect", [])}
+    rows: list[list[Any]] = []
+    bold: set[int] = set()
+    for i, m in enumerate(med):
+        b = bi.get(m["route"], {})
+        if m["indirect_significant"]:
+            bold.add(i)
+        rows.append(
+            [
+                _route([m["from"], *m["through"], m["to"]]),
+                num(m["indirect"]),
+                num(b.get("t")),
+                pval(b.get("p")),
+                num(b.get("ci_lower")),
+                num(b.get("ci_upper")),
+                "–" if m["direct"] is None else num(m["direct"]),
+                m["type_label"],
+            ]
+        )
+    blocks.append(
+        Table(
+            [
+                "Rute",
+                "Efek tidak langsung",
+                "t",
+                "p",
+                f"CI {num(lo * 100, 1)}%",
+                f"CI {num((1 - lo) * 100, 1)}%",
+                "Efek langsung",
+                "Jenis mediasi",
+            ],
+            rows,
+            caption="Tabel 9. Efek tidak langsung spesifik dan jenis mediasi",
+            col_weights=[3.0, 1.3, 0.9, 1.3, 0.95, 0.95, 1.3, 2.3],
+            note=(
+                "Efek tidak langsung signifikan bila CI bootstrap tidak memuat nol (baris tebal). "
+                "Efek langsung '–' berarti model tidak punya jalur langsung antara kedua konstruk. "
+                "Jenis mediasi mengikuti Zhao, Lynch & Chen (2010)."
+            ),
+            bold_rows=bold,
+        )
+    )
+    lines = []
+    for m in med:
+        x, y, via = m["from"], m["to"], _join(m["through"])
+        if m["type"] == "indirect_only":
+            extra = (
+                "tanpa jalur langsung dalam model"
+                if m["direct"] is None
+                else "sedangkan efek langsungnya tidak signifikan"
+            )
+            lines.append(
+                f"{via} memediasi penuh pengaruh {x} terhadap {y}: efek tidak langsungnya "
+                f"signifikan ({num(m['indirect'])}), {extra}."
+            )
+        elif m["type"] == "complementary":
+            lines.append(
+                f"{via} memediasi sebagian pengaruh {x} terhadap {y} (mediasi komplementer): "
+                f"efek tidak langsung ({num(m['indirect'])}) dan efek langsung "
+                f"({num(m['direct'])}) sama-sama signifikan dan searah."
+            )
+        elif m["type"] == "competitive":
+            lines.append(
+                f"{via} memediasi sebagian pengaruh {x} terhadap {y} (mediasi kompetitif): "
+                f"efek tidak langsung ({num(m['indirect'])}) dan efek langsung "
+                f"({num(m['direct'])}) signifikan tetapi berlawanan arah."
+            )
+        elif m["type"] == "direct_only":
+            lines.append(
+                f"{via} tidak memediasi pengaruh {x} terhadap {y}: hanya efek langsungnya yang "
+                "signifikan."
+            )
+        else:
+            lines.append(
+                f"Tidak ada efek {x} terhadap {y} melalui {via}: efek tidak langsung maupun "
+                "langsungnya tidak signifikan."
+            )
+    blocks.append(Para("Interpretasi:"))
+    blocks.append(Bullets(lines))
+
+    total = boot.get("total_effects") or []
+    if total:
+        blocks.append(Heading("Efek total", 2))
+        tind = {(r["from"], r["to"]): r for r in boot.get("total_indirect", [])}
+        direct = {(p["from"], p["to"]): p["coefficient"] for p in res["paths"]}
+        trows = []
+        tbold: set[int] = set()
+        for i, r in enumerate(total):
+            ti = tind.get((r["from"], r["to"]))
+            if r["p"] is not None and r["p"] < ALPHA:
+                tbold.add(i)
+            trows.append(
+                [
+                    f"{r['from']} → {r['to']}",
+                    "–"
+                    if (r["from"], r["to"]) not in direct
+                    else num(direct[(r["from"], r["to"])]),
+                    "–" if ti is None else num(ti["original"]),
+                    num(r["original"]),
+                    num(r["t"]),
+                    pval(r["p"]),
+                ]
+            )
+        blocks.append(
+            Table(
+                ["Hubungan", "Langsung", "Tidak langsung total", "Total", "t", "p"],
+                trows,
+                caption="Tabel 10. Efek total",
+                note=(
+                    "Efek total = efek langsung + semua efek tidak langsung; '–' berarti tidak "
+                    "ada jalur langsung atau rute tidak langsung. t dan p untuk efek total; "
+                    "baris tebal = signifikan (p < 0,05)."
+                ),
+                bold_rows=tbold,
+            )
+        )
+    return blocks
+
+
 def _formative(res: dict[str, Any], boot: dict[str, Any] | None) -> list[Block]:
     formative = res.get("formative") or []
     if not formative:
@@ -704,6 +855,9 @@ def _closing() -> list[Block]:
                 "Henseler, J., Ringle, C. M., & Sarstedt, M. (2015). A new criterion for assessing "
                 "discriminant validity in variance-based structural equation modeling. Journal of "
                 "the Academy of Marketing Science, 43(1), 115–135.",
+                "Zhao, X., Lynch, J. G., & Chen, Q. (2010). Reconsidering Baron and Kenny: Myths "
+                "and truths about mediation analysis. Journal of Consumer Research, 37(2), "
+                "197–206.",
                 "Ray, S., Danks, N. P., & Calero Valdez, A. (2022). seminr: Building and "
                 "Estimating Structural Equation Models. R package.",
             ]
@@ -747,6 +901,7 @@ def build_report(
         blocks += _formative(res, boot)
     blocks += _inner(res, boot)
     blocks += _f2_and_vif(res)
+    blocks += _mediation(res, boot)
     blocks += _closing()
     _number(blocks)
     return Report(

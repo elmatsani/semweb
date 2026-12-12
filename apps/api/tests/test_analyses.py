@@ -82,7 +82,14 @@ def test_bootstrap_and_xlsx(client, dataset_id, mobi_syntax):
         "Inner model",
         "Bootstrap jalur",
         "Bootstrap loading",
+        "Mediasi",
+        "Efek total",
     } <= set(wb.sheetnames)
+    med = {m["route"]: m for m in boot["mediation"]}
+    assert med["Image -> Satisfaction -> Loyalty"]["direct"] is not None
+    assert med["Expectation -> Satisfaction -> Loyalty"]["direct"] is None
+    assert {i["route"] for i in boot["indirect"]} == set(med)
+    assert body["result"]["indirect_effects"][0]["through"]
 
 
 def test_bootstrap_limit(client, dataset_id, mobi_syntax):

@@ -3,13 +3,14 @@ import { api, ApiError } from '../../api/client'
 import type { Analysis } from '../../api/types'
 import { fmt, fmtP } from '../../components/format'
 import { MatrixTable } from '../../components/MatrixTable'
+import { MediationTab } from './MediationTab'
 import { Messages } from '../../components/Messages'
 import { t } from '../../i18n'
 import { ModelDiagram, type DiagramValues } from '../model/diagram/ModelDiagram'
 import { pathKey, type Layout } from '../model/diagram/layout'
 import type { Matrix, ModelSpec } from '../../api/types'
 
-type Tab = 'diagram' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'inner' | 'boot'
+type Tab = 'diagram' | 'outer' | 'reliability' | 'htmt' | 'fl' | 'cross' | 'inner' | 'mediation' | 'boot'
 
 const cls = (bad: boolean) => (bad ? 'bad' : undefined)
 const below = (v: number | null | undefined, min: number) => v !== null && v !== undefined && v < min
@@ -44,7 +45,17 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
   }
   const r = analysis.result
   const b = analysis.bootstrap
-  const tabs: Tab[] = ['diagram', 'outer', 'reliability', 'htmt', 'fl', 'cross', 'inner', ...(b ? (['boot'] as Tab[]) : [])]
+  const tabs: Tab[] = [
+    'diagram',
+    'outer',
+    'reliability',
+    'htmt',
+    'fl',
+    'cross',
+    'inner',
+    ...((r.indirect_effects?.length ?? 0) > 0 ? (['mediation'] as Tab[]) : []),
+    ...(b ? (['boot'] as Tab[]) : []),
+  ]
   const formative = useMemo(() => new Set(r.formative ?? []), [r])
   const reflective = r.constructs.filter((c) => !formative.has(c))
   const fl = subMatrix(r.fornell_larcker, reflective)
@@ -281,6 +292,8 @@ export function ResultsView({ analysis, layout, onLayout }: Props) {
           )}
         </>
       )}
+
+      {tab === 'mediation' && <MediationTab result={r} boot={b} />}
 
       {tab === 'boot' && b && (
         <>

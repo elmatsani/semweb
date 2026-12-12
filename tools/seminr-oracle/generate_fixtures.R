@@ -51,7 +51,9 @@ make_fixture <- function(name, data, mm, sm, syntax, missing_value = NA, nboot =
     formative = as.list(constructs[sapply(constructs, function(c) seminr:::is_mode_B(model$mmMatrix, c))]),
     f_square = mat_to_list(unclass(s$fSquare)),
     vif_items = lapply(s$validity$vif_items, function(v) as.list(v)),
-    vif_antecedents = lapply(s$vif_antecedents, function(v) as.list(v))
+    vif_antecedents = lapply(s$vif_antecedents, function(v) as.list(v)),
+    total_effects = mat_to_list(unclass(s$total_effects)),
+    total_indirect_effects = mat_to_list(unclass(s$total_indirect_effects))
   )
 
   write.csv(data[, unique(c(model$mmVariables))], file.path(out_dir, paste0(name, ".csv")),
@@ -161,7 +163,22 @@ boot <- suppressMessages(suppressWarnings(
   bootstrap_model(estimate_pls(mobi, mobi_mm, mobi_sm), nboot = 1000, cores = 1, seed = 123)
 ))
 bs <- summary(boot)$bootstrapped_paths
-write_json(list(nboot = 1000, paths = mat_to_list(unclass(bs))),
+bsum <- summary(boot)
+# Efek tidak langsung spesifik (mediasi), dihitung per resampel seperti di SEMWEB.
+specific <- list(
+  list(from = "Image", through = c("Satisfaction"), to = "Loyalty"),
+  list(from = "Expectation", through = c("Satisfaction"), to = "Loyalty"),
+  list(from = "Image", through = c("Expectation", "Quality", "Satisfaction"), to = "Loyalty"),
+  list(from = "Satisfaction", through = c("Complaints"), to = "Loyalty")
+)
+spec_rows <- do.call(rbind, lapply(specific, function(x) {
+  unclass(specific_effect_significance(boot, from = x$from, through = x$through,
+                                       to = x$to, alpha = 0.05))
+}))
+write_json(list(nboot = 1000, paths = mat_to_list(unclass(bs)),
+                total_indirect = mat_to_list(unclass(bsum$bootstrapped_total_indirect_paths)),
+                total_paths = mat_to_list(unclass(bsum$bootstrapped_total_paths)),
+                specific_indirect = mat_to_list(spec_rows)),
            file.path(out_dir, "mobi_ecsi_bootstrap.json"),
            digits = NA, auto_unbox = TRUE, pretty = TRUE)
 cat("Fixture ditulis: mobi_ecsi_bootstrap\n")

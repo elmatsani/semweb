@@ -153,5 +153,17 @@
   "auth.password": "Kata sandi",
   "auth.submit": "Masuk",
   "auth.submitting": "Memeriksa…",
-  "auth.logout": "Keluar"
+  "auth.logout": "Keluar",
+  "res.tab.mediation": "Mediasi",
+  "res.med.hint": "Efek tidak langsung spesifik = hasil kali koefisien jalur di sepanjang rute X → mediator → Y. Jalankan bootstrapping untuk menguji signifikansinya.",
+  "res.med.hintBoot": "Efek tidak langsung signifikan bila interval kepercayaan bootstrap tidak memuat nol (baris tebal). Jenis mediasi mengikuti Zhao, Lynch & Chen (2010). Efek langsung '–' berarti model tidak punya jalur langsung X → Y.",
+  "res.med.route": "Rute",
+  "res.med.indirect": "Efek tidak langsung",
+  "res.med.direct": "Efek langsung",
+  "res.med.type": "Jenis mediasi",
+  "res.med.total": "Efek total",
+  "res.med.totalIndirect": "Tidak langsung total",
+  "res.med.relation": "Hubungan",
+  "res.med.totalHint": "Efek total = efek langsung + semua efek tidak langsung. Tanda – berarti tidak ada jalur langsung atau tidak ada rute tidak langsung.",
+  "res.med.none": "Model ini tidak punya rute dengan mediator (X → M → Y), sehingga tidak ada efek tidak langsung."
 }
