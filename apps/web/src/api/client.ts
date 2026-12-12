@@ -50,6 +50,17 @@ export type AuthStatus = {
   pending_approval?: boolean
 }
 
+export type AdminUser = User & { projects: number }
+export type AdminSummary = {
+  users: number
+  active: number
+  inactive: number
+  admins: number
+  projects: number
+  registration: AuthStatus['registration']
+  email_enabled: boolean
+}
+
 export type Registration = { name: string; email: string; password: string; institution?: string }
 
 /** Pesan galat dari server diterjemahkan lewat kodenya bila ada di katalog (err.<kode>). */
@@ -110,6 +121,27 @@ export const api = {
   },
   changePassword(current_password: string, new_password: string): Promise<User> {
     return request('/api/auth/password', json({ current_password, new_password }))
+  },
+  adminSummary(): Promise<AdminSummary> {
+    return request('/api/admin/summary')
+  },
+  adminUsers(): Promise<AdminUser[]> {
+    return request('/api/admin/users')
+  },
+  adminCreateUser(body: Registration & { role: User['role'] }): Promise<AdminUser> {
+    return request('/api/admin/users', json(body))
+  },
+  adminUpdateUser(
+    id: string,
+    body: Partial<Pick<User, 'name' | 'institution' | 'role' | 'active'>>,
+  ): Promise<AdminUser> {
+    return request(`/api/admin/users/${id}`, { ...json(body), method: 'PATCH' })
+  },
+  adminResetLink(id: string): Promise<{ link: string; emailed: boolean; expires_minutes: number }> {
+    return request(`/api/admin/users/${id}/reset-link`, { method: 'POST' })
+  },
+  adminDeleteUser(id: string): Promise<void> {
+    return request(`/api/admin/users/${id}`, { method: 'DELETE' })
   },
   uploadDataset(file: File): Promise<Dataset> {
     const form = new FormData()

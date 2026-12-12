@@ -8,6 +8,7 @@ import type { Layout } from './features/model/diagram/layout'
 import { emptySpec } from './features/model/syntax'
 import { AuthScreens } from './features/auth/AuthScreens'
 import { ProfileView } from './features/account/ProfileView'
+import { AdminView } from './features/admin/AdminView'
 import { UserMenu, type MenuAction } from './features/account/UserMenu'
 import { ProjectBar, type SaveStatus } from './features/project/ProjectBar'
 import { Messages } from './components/Messages'
@@ -26,7 +27,7 @@ function initialResetToken(): string | null {
   return window.location.pathname === RESET_PATH ? new URLSearchParams(window.location.search).get('token') : null
 }
 
-type View = 'work' | 'profile'
+type View = 'work' | 'profile' | 'admin'
 
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null)
@@ -189,7 +190,7 @@ export default function App() {
 
   function menuAction(a: MenuAction) {
     if (a === 'logout') void logout()
-    else if (a === 'profile') setView('profile')
+    else setView(a)
   }
 
   if (!auth) {
@@ -281,6 +282,7 @@ export default function App() {
             onBack={() => setView('work')}
           />
         )}
+        {view === 'admin' && user.role === 'admin' && <AdminView me={user} onBack={() => setView('work')} />}
         {/* Ruang kerja tetap terpasang saat membuka profil agar isian tidak hilang. */}
         <div hidden={view !== 'work'}>
           <ProjectBar

@@ -15,7 +15,7 @@ from fastapi import FastAPI
 from . import __version__ as api_version
 from . import auth, db, errors, jobs, users
 from .config import settings
-from .routers import analyses, datasets, models, projects
+from .routers import admin, analyses, datasets, models, projects
 from .routers import jobs as jobs_router
 from .storage import purge_expired
 
@@ -45,6 +45,7 @@ app.include_router(models.router)
 app.include_router(analyses.router)
 app.include_router(projects.router)
 app.include_router(jobs_router.router)
+app.include_router(admin.router)
 
 
 @app.get("/api/health", tags=["sistem"])

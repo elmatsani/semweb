@@ -38,6 +38,12 @@ Buka `.env` dengan editor teks. Untuk akun admin pertama ada dua cara:
 Pilih juga siapa yang boleh mendaftar lewat `SEMWEB_REGISTRATION` (`open`, `approval`,
 atau `closed`). Semua pilihan konfigurasi dijelaskan di dalam `.env.example`.
 
+### Mengelola pengguna
+
+Admin membuka menu akun (pojok kanan atas) → **Kelola pengguna** untuk menambah akun,
+menjadikan pengguna lain admin, menyetujui pendaftaran (`SEMWEB_REGISTRATION=approval`),
+menonaktifkan akun, membuat tautan atur ulang kata sandi, atau menghapus akun beserta datanya.
+
 ### Email untuk "Lupa kata sandi"
 
 Isi bagian `SEMWEB_SMTP_*` di `.env` agar tautan atur ulang kata sandi dikirim lewat email.
